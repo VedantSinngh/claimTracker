@@ -30,6 +30,7 @@ import type {
   HandbookResponse,
   HealthResponse,
   LoginRequest,
+  ModelHealthResponse,
   RegisterRequest,
   Role,
   ReviewCreateRequest,
@@ -336,6 +337,14 @@ export const handbooksApi = {
 export const analyticsApi = {
   summary(signal?: AbortSignal): Promise<AnalyticsSummaryResponse> {
     return request<AnalyticsSummaryResponse>("/analytics/summary", { signal });
+  },
+
+  /** Drift, reviewer agreement and latency. Reviewers and admins. */
+  modelHealth(windowDays: number, signal?: AbortSignal): Promise<ModelHealthResponse> {
+    return request<ModelHealthResponse>(
+      `/analytics/model-health?window_days=${encodeURIComponent(windowDays)}`,
+      { signal },
+    );
   },
 };
 

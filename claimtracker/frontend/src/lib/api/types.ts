@@ -248,6 +248,73 @@ export interface AnalyticsSummaryResponse {
   claims_per_user: ClaimsPerUserRow[];
 }
 
+// ── Model health (GET /analytics/model-health) ───────────────────────────────
+
+export type DriftLevel = "stable" | "moderate" | "significant" | "insufficient_data";
+
+export interface DriftMetric {
+  metric: string;
+  psi: number | null;
+  level: DriftLevel;
+}
+
+export interface ConfidenceStats {
+  n: number;
+  mean: number | null;
+  median: number | null;
+  p10: number | null;
+}
+
+export interface ModelHealthResponse {
+  generated_at: string;
+  window_days: number;
+  baseline_days: number;
+  volume: { current: number; baseline: number };
+  outcome_mix: { current: Record<string, number>; baseline: Record<string, number> };
+  confidence: {
+    threshold: number;
+    current: ConfidenceStats;
+    baseline: ConfidenceStats;
+    histogram: { bin: string; current: number; baseline: number }[];
+  };
+  drift: DriftMetric[];
+  automation: {
+    decisions: number;
+    auto_decision_rate: number | null;
+    needs_review_rate: number | null;
+    below_threshold_rate: number | null;
+    pipeline_errors: number;
+    pipeline_error_rate: number | null;
+  };
+  human_agreement: {
+    reviewed_auto_decisions: number;
+    overrides: number;
+    override_rate: number | null;
+    baseline_override_rate: number | null;
+    agreement_rate: number | null;
+    needs_review_resolved: Record<string, number>;
+    confusion: { ai_outcome: string; final_status: string; count: number }[];
+  };
+  decided_by: { validator: string; outcome: string; count: number; share: number }[];
+  by_prompt_version: {
+    prompt_version: string;
+    model_name: string;
+    decisions: number;
+    mean_confidence: number | null;
+    override_rate: number | null;
+  }[];
+  weekly: {
+    week_start: string;
+    decisions: number;
+    mean_confidence: number | null;
+    accepted_rate: number;
+    rejected_rate: number;
+    needs_review_rate: number;
+  }[];
+  latency: { stage: string; n: number; p50_ms: number; p95_ms: number }[];
+  alerts: { severity: "high" | "medium"; message: string }[];
+}
+
 // ── Health ───────────────────────────────────────────────────────────────────
 
 export interface HealthResponse {

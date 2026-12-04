@@ -34,9 +34,9 @@ def upgrade() -> None:
 
     op.create_table(
         "reviews",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("claim_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("claims.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("reviewer_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=False),
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column("claim_id", sa.Uuid(), sa.ForeignKey("claims.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("reviewer_id", sa.Uuid(), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=False),
         sa.Column("outcome", sa.Enum("APPROVED", "REJECTED", "OVERRIDE", name="review_outcome_enum"), nullable=False),
         sa.Column("comment", sa.Text(), nullable=True),
         sa.Column(

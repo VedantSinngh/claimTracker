@@ -27,7 +27,7 @@ const LINKS: NavLink[] = [
   { href: "/reviews", label: "Review queue", roles: ["reviewer", "admin"] },
   { href: "/admin/handbook", label: "Handbook", roles: ["admin"] },
   { href: "/admin/exclusions", label: "Exclusions", roles: ["admin"] },
-  // The analytics dashboard is added in Phase 8, together with its page.
+  { href: "/monitoring", label: "Model health", roles: ["reviewer", "admin"] },
 ];
 
 export function Nav() {
@@ -73,7 +73,7 @@ export function Nav() {
                     <Link
                       href={link.href}
                       aria-current={isActive(link.href) ? "page" : undefined}
-                      className={`rounded-md px-3 py-1.5 text-sm transition ${
+                      className={`whitespace-nowrap rounded-md px-3 py-1.5 text-sm transition ${
                         isActive(link.href)
                           ? "bg-brand-50 font-medium text-brand-700"
                           : "text-slate-600 hover:bg-slate-100"

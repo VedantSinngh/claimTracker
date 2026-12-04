@@ -52,3 +52,6 @@ Thumbs.db
 # Uploads
 uploads/
 next-env.d.ts
+
+# Eval harness output (python -m eval.run)
+backend/eval/reports/

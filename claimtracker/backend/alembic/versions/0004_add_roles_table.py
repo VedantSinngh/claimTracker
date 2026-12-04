@@ -59,7 +59,7 @@ def _roles_table() -> sa.Table:
     """Lightweight table definition for bulk_insert / DML in this migration."""
     return sa.table(
         "roles",
-        sa.column("id", postgresql.UUID(as_uuid=True)),
+        sa.column("id", sa.Uuid()),
         sa.column("name", sa.String),
         sa.column("description", sa.Text),
         sa.column("created_at", sa.DateTime(timezone=True)),
@@ -73,7 +73,7 @@ def upgrade() -> None:
     # ── 1. roles table ─────────────────────────────────────────────
     op.create_table(
         "roles",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
+        sa.Column("id", sa.Uuid(), primary_key=True),
         sa.Column("name", sa.String(50), nullable=False),
         sa.Column("description", sa.Text(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
@@ -101,7 +101,7 @@ def upgrade() -> None:
     # ── 3. Add the FK column, nullable for now ─────────────────────
     op.add_column(
         "users",
-        sa.Column("role_id", postgresql.UUID(as_uuid=True), nullable=True),
+        sa.Column("role_id", sa.Uuid(), nullable=True),
     )
 
     # ── 4. Data migration: match each user to the role of the same name ──
@@ -128,7 +128,7 @@ def upgrade() -> None:
     with op.batch_alter_table("users", schema=None) as batch_op:
         batch_op.alter_column(
             "role_id",
-            existing_type=postgresql.UUID(as_uuid=True),
+            existing_type=sa.Uuid(),
             nullable=False,
         )
         batch_op.create_foreign_key(
