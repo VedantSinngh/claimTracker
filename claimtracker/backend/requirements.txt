@@ -35,6 +35,9 @@ numpy==1.26.4
 pandas==2.2.2
 scipy==1.13.1
 scikit-learn==1.5.0
+# The anomaly model (app/ml/artifacts/*.joblib) must be loaded with the same
+# joblib + scikit-learn versions it was saved with: retrain after bumping.
+joblib==1.6.0
 
 # ─── AI / LLM ─────────────────────────────────────────────────────
 groq==0.9.0

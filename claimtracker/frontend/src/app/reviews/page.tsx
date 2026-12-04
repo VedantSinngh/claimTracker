@@ -17,6 +17,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { Alert } from "@/components/Alert";
+import { AnomalyNotice } from "@/components/AnomalyNotice";
 import { EmptyState } from "@/components/EmptyState";
 import { RouteGuard } from "@/components/RouteGuard";
 import { Spinner } from "@/components/Spinner";
@@ -112,6 +113,9 @@ function ReviewCard({
             <p className="mt-1 text-sm text-slate-700">{latest.reason}</p>
           </div>
         )}
+        <div className="mt-3">
+          <AnomalyNotice decision={latest} />
+        </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-3" noValidate>
           {error && <Alert variant="error">{error}</Alert>}

@@ -19,6 +19,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Alert } from "@/components/Alert";
+import { AnomalyNotice } from "@/components/AnomalyNotice";
 import { RouteGuard } from "@/components/RouteGuard";
 import { Spinner } from "@/components/Spinner";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -235,6 +236,9 @@ function ClaimDetail({ claimId }: { claimId: string }) {
             {latest.reason && (
               <p className="mt-3 text-sm text-slate-700">{latest.reason}</p>
             )}
+            <div className="mt-3">
+              <AnomalyNotice decision={latest} />
+            </div>
 
             <h3 className="mt-5 text-sm font-semibold text-slate-900">
               Handbook clauses applied

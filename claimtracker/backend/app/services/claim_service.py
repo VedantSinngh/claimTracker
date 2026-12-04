@@ -20,13 +20,12 @@ Pipeline (background):
 """
 from __future__ import annotations
 
+import time
 import uuid
 from datetime import date
 from decimal import Decimal
 from typing import Callable, Optional, Tuple
 from uuid import UUID
-
-import time
 
 import httpx
 from fastapi import UploadFile
@@ -223,6 +222,19 @@ class ClaimService:
                         exclusion_terms=excl_terms,
                     )
 
+                    # ── 4b. Anomaly score (advisory, never decides) ─
+                    started = time.perf_counter()
+                    anomaly = await _score_anomaly(
+                        bg_repo,
+                        claim_id=claim_id,
+                        user_id=user_id,
+                        medical_facility=medical_facility,
+                        claim_amount=claim_amount,
+                        date_of_treatment=date_of_treatment,
+                        extraction=extraction,
+                    )
+                    stage_ms["anomaly_score"] = round((time.perf_counter() - started) * 1000, 1)
+
                     # ── 5. Decision engine (validator chain) ──────
                     rag_svc = RAGService(bg_session)
                     decision_svc = DecisionService(llm_client, rag_svc)
@@ -244,6 +256,8 @@ class ClaimService:
                             {"validator": r.validator_name, "details": r.details}
                             for r in decision_result.results
                         ],
+                        anomaly_score=anomaly.score if anomaly else None,
+                        anomaly_details=anomaly.to_details() if anomaly else None,
                     )
                     bg_session.add(decision)
 
@@ -267,6 +281,7 @@ class ClaimService:
                             "cited_clauses": decision_result.cited_clauses,
                             # Read by ModelHealthService for p50/p95 per stage.
                             "stage_timings_ms": stage_ms,
+                            "anomaly": anomaly.to_details() | {"score": anomaly.score} if anomaly else None,
                             "validator_results": [
                                 {
                                     "name": r.validator_name,
@@ -333,6 +348,56 @@ class ClaimService:
         if requesting_user.role == RoleName.USER and claim.user_id != requesting_user.user_id:
             return None
         return claim
+
+
+async def _score_anomaly(
+    repo,
+    *,
+    claim_id: UUID,
+    user_id: UUID,
+    medical_facility: str,
+    claim_amount: float,
+    date_of_treatment: str,
+    extraction,
+):
+    """
+    Advisory anomaly score for reviewers. Best-effort: any failure returns
+    None and the pipeline carries on; the result never reaches the validator
+    chain, so it cannot change a decision.
+    """
+    from datetime import datetime, timezone
+
+    from app.ml.anomaly import build_features, score_claim
+
+    try:
+        now = datetime.now(timezone.utc)
+        history = await repo.history_context(
+            user_id=user_id,
+            medical_facility=medical_facility,
+            before=now,
+            exclude_claim_id=claim_id,
+        )
+        features = build_features(
+            claim_amount=float(claim_amount),
+            extracted_total=extraction.total_amount,
+            itemised_charges=extraction.itemised_charges,
+            date_of_treatment=date.fromisoformat(date_of_treatment) if date_of_treatment else None,
+            submitted_on=now.date(),
+            **history,
+        )
+        result = score_claim(features)
+        if result is not None:
+            logger.info(
+                "anomaly_scored",
+                claim_id=str(claim_id),
+                score=result.score,
+                flagged=result.flagged,
+                model_version=result.model_version,
+            )
+        return result
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("anomaly_scoring_skipped", claim_id=str(claim_id), error=str(exc))
+        return None
 
 
 async def _fire_webhook(claim_id: UUID, status: str, patient_name: str) -> None:

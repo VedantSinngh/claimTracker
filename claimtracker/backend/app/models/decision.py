@@ -37,6 +37,9 @@ class Decision(Base):
     model_name: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     prompt_version: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     retrieved_chunks: Mapped[Optional[list]] = mapped_column(JSONColumn, nullable=True)
+    # Advisory IsolationForest score (app/ml/anomaly.py). Never affects `outcome`.
+    anomaly_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    anomaly_details: Mapped[Optional[dict]] = mapped_column(JSONColumn, nullable=True)
     decided_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
     )

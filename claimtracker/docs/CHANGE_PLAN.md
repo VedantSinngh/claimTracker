@@ -62,7 +62,7 @@ scalability and latency"*
 - That gives you a concrete interview line: "I changed chunk size from
   1000 to 600 and hit@3 went from X to Y."
 
-### 7. A classical ML model: anomaly/fraud score with scikit-learn
+### 7. A classical ML model: anomaly/fraud score with scikit-learn ✅ done (`feat/anomaly-score`, see `MODEL_CARD_ANOMALY.md`)
 *JD: "implement ML models", "hands-on scikit-learn"*
 
 - Train an `IsolationForest` (or a gradient-boosted classifier on synthetic

@@ -395,6 +395,45 @@ async def test_pipeline_runs_through_to_a_decision(
     assert webhook_calls[0]["status"] == "ACCEPTED"
     assert webhook_calls[0]["claim_id"] == claim.id
 
+    # ── Advisory anomaly score stored with the decision ─────────
+    assert decision.anomaly_score is not None and 0.0 <= decision.anomaly_score <= 1.0
+    assert decision.anomaly_details["model_version"] == "anomaly_v1"
+    assert set(decision.anomaly_details["features"]) >= {"claim_to_bill_ratio", "claimant_claims_90d"}
+    assert audits[0].payload["anomaly"]["score"] == decision.anomaly_score
+    assert "anomaly_score" in timings
+
+
+async def test_anomaly_failure_never_changes_the_decision(
+    db_session: AsyncSession,
+    claimant: User,
+    uploads_dir,
+    patch_session_factory,
+    stub_pipeline_deps,
+    scripted_llm,
+    webhook_calls,
+    monkeypatch,
+):
+    """The anomaly score is advisory: if it blows up, the claim is decided as usual."""
+    import app.ml.anomaly as anomaly_module
+
+    def boom(_features):
+        raise RuntimeError("model exploded")
+
+    monkeypatch.setattr(anomaly_module, "score_claim", boom)
+    claim, pipeline = await ClaimService(db_session).submit_claim(
+        user_id=claimant.id, bill_file=_upload(), **FORM
+    )
+    await pipeline()
+
+    refreshed = await db_session.get(Claim, claim.id)
+    await db_session.refresh(refreshed)
+    assert refreshed.status == "ACCEPTED"
+    decision = (
+        await db_session.execute(select(Decision).where(Decision.claim_id == claim.id))
+    ).scalar_one()
+    assert decision.outcome == "ACCEPTED"
+    assert decision.anomaly_score is None
+
 
 async def test_pipeline_masks_pii_before_calling_the_llm(
     db_session: AsyncSession,

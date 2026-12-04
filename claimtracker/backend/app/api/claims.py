@@ -56,6 +56,20 @@ async def submit_claim(
     return claim
 
 
+def _redact_for_claimant(claim: ClaimResponse, role: str) -> ClaimResponse:
+    """
+    The anomaly score is a reviewer-only signal. Showing it to the claimant
+    would label them before any human looked, and would tell a bad actor
+    which billing pattern to avoid. Strip it at the API, not just in the UI.
+    """
+    if role in (RoleName.REVIEWER, RoleName.ADMIN):
+        return claim
+    for decision in claim.decisions:
+        decision.anomaly_score = None
+        decision.anomaly_details = None
+    return claim
+
+
 @router.get("", response_model=ClaimListResponse)
 async def list_claims(
     status: Optional[str] = Query(None, description="Filter by status"),
@@ -71,9 +85,12 @@ async def list_claims(
         if current_user.role in (RoleName.REVIEWER, RoleName.ADMIN)
         else current_user.user_id
     )
-    return await svc.list_claims(
-        user_id=user_id, status=status, page=page, page_size=page_size
+    result = ClaimListResponse.model_validate(
+        await svc.list_claims(user_id=user_id, status=status, page=page, page_size=page_size),
+        from_attributes=True,
     )
+    result.items = [_redact_for_claimant(item, current_user.role) for item in result.items]
+    return result
 
 
 @router.get("/{claim_id}", response_model=ClaimResponse)
@@ -87,4 +104,4 @@ async def get_claim(
     claim = await svc.get_claim(claim_id=claim_id, requesting_user=current_user)
     if claim is None:
         raise HTTPException(status_code=404, detail="Claim not found")
-    return claim
+    return _redact_for_claimant(ClaimResponse.model_validate(claim), current_user.role)

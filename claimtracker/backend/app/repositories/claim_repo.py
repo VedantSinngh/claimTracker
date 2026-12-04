@@ -3,6 +3,7 @@ app/repositories/claim_repo.py
 ───────────────────────────────
 ClaimRepository — paginated list, status filter, user filter, eager loading.
 """
+from datetime import datetime, timedelta
 from typing import List, Optional, Tuple
 from uuid import UUID
 
@@ -63,6 +64,51 @@ class ClaimRepository(BaseRepository[Claim]):
         results = await self._session.execute(query)
         count_result = await self._session.execute(count_query)
         return list(results.scalars().all()), count_result.scalar_one()
+
+    async def history_context(
+        self,
+        *,
+        user_id: UUID,
+        medical_facility: str,
+        before: datetime,
+        exclude_claim_id: UUID,
+        days: int = 90,
+    ) -> dict:
+        """
+        Recent-history features for the anomaly score: how many claims this
+        claimant and this facility had in the last `days` days, and the
+        facility's median claim amount (over all time, for a stable baseline).
+        """
+        since = before - timedelta(days=days)
+        others = Claim.id != exclude_claim_id
+        claimant = await self._session.scalar(
+            select(func.count(Claim.id)).where(
+                Claim.user_id == user_id, Claim.created_at >= since, Claim.created_at < before, others
+            )
+        )
+        facility_recent = await self._session.scalar(
+            select(func.count(Claim.id)).where(
+                func.lower(Claim.medical_facility) == medical_facility.lower(),
+                Claim.created_at >= since, Claim.created_at < before, others,
+            )
+        )
+        amounts = (
+            await self._session.execute(
+                select(Claim.claim_amount).where(
+                    func.lower(Claim.medical_facility) == medical_facility.lower(), others
+                )
+            )
+        ).scalars().all()
+        ordered = sorted(float(a) for a in amounts)
+        median = None
+        if ordered:
+            mid = len(ordered) // 2
+            median = ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2
+        return {
+            "claimant_claims_90d": int(claimant or 0),
+            "facility_claims_90d": int(facility_recent or 0),
+            "facility_median_amount": median,
+        }
 
     async def update_status(self, claim_id: UUID, status: str, confidence: Optional[float] = None) -> Optional[Claim]:
         claim = await self.get_by_id(claim_id)

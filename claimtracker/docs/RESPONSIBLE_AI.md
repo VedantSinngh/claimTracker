@@ -87,6 +87,16 @@ Health insurance claims involve sensitive personal health information (PHI) and 
 
 **What**: All API keys (Groq, database passwords) are stored in environment variables, never in code. `.env.example` documents required variables without real values. `.gitignore` prevents `.env` from being committed.
 
+## 9. Anomaly Score Is Advisory and Reviewer-Only
+
+**What**: An IsolationForest scores how unusual each claim's billing pattern is (see `docs/MODEL_CARD_ANOMALY.md`).
+
+**Why it cannot hurt a claimant**:
+- It never enters the validator chain and cannot change a decision; a test pins this (`test_anomaly_failure_never_changes_the_decision`).
+- The API strips the score for the claimant (`_redact_for_claimant` in `api/claims.py`): labelling someone "unusual" before a human has looked is unfair, and showing it would teach a bad actor which pattern to avoid.
+- Every flag carries plain-English reasons and the model version, so a reviewer checks the evidence instead of trusting a number.
+- It uses no names, addresses, diagnoses or demographics.
+
 ---
 
 ## Known Limitations & Future Work
@@ -96,5 +106,5 @@ Health insurance claims involve sensitive personal health information (PHI) and 
 | Regex-only PII detection | Add NER model (Presidio/spaCy) |
 | Prompt injection not fully solved | Add output validation + anomaly detection |
 | No bias monitoring | Track approval rates by demographics |
-| No model drift detection | Compare LLM outputs against human reviewer decisions over time |
+| ~~No model drift detection~~ | Done: PSI drift + reviewer override rate on `/monitoring` (`docs/MONITORING_AND_EVAL.md`) |
 | Single LLM provider | Strategy pattern allows swapping; add fallback chain |

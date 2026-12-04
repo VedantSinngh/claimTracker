@@ -1,0 +1,21 @@
+{
+  "version": "anomaly_v1",
+  "trained_at": "2026-12-04T18:51:53.882586+00:00",
+  "training_data": "synthetic (app/ml/train_anomaly.py)",
+  "eval_claims": 3000,
+  "eval_anomalies": 159,
+  "roc_auc": 0.9916,
+  "average_precision": 0.8713,
+  "flag_threshold_percentile": 0.95,
+  "precision_at_threshold": 0.6145,
+  "recall_at_threshold": 0.9623,
+  "flag_rate": 0.083,
+  "false_flag_rate_on_normal": 0.0338,
+  "recall_by_pattern": {
+    "inflated_vs_bill": 1.0,
+    "facility_outlier": 1.0,
+    "single_item_bill": 0.8889,
+    "claimant_burst": 0.9429,
+    "late_submission": 1.0
+  }
+}

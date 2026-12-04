@@ -60,6 +60,7 @@ Insurers receive thousands of medical bills that human consultants manually cros
 | **n8n Automation** | Email + Slack notifications + Google Sheets logging on claim decided |
 | **Audit Trail** | Every AI call logged: model, prompt version, retrieved chunks, confidence, per-stage latency |
 | **Model Monitoring** | Confidence & outcome-mix drift (PSI), reviewer override rate, p50/p95 latency per stage, prompt-version comparison — `/monitoring` |
+| **Anomaly Score** | scikit-learn IsolationForest flags unusual billing patterns for reviewers, with reasons, never changes a decision — [model card](docs/MODEL_CARD_ANOMALY.md) |
 | **Offline Eval** | 16-case golden set + retrieval hit@k/MRR, scikit-learn metrics, gated in CI — `python -m eval.run` |
 
 ---
@@ -182,6 +183,7 @@ Roadmap: [`docs/CHANGE_PLAN.md`](docs/CHANGE_PLAN.md).
 - [`docs/RESPONSIBLE_AI.md`](docs/RESPONSIBLE_AI.md) — PII masking, audit, explainability
 - [`docs/INTERVIEW_NOTES.md`](docs/INTERVIEW_NOTES.md) — Tech choices, trade-offs, scaling plan
 - [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) — Render + Vercel deployment guide
+- [`docs/MODEL_CARD_ANOMALY.md`](docs/MODEL_CARD_ANOMALY.md) — anomaly model: intended use, features, evaluation, limits
 - [`docs/MONITORING_AND_EVAL.md`](docs/MONITORING_AND_EVAL.md) — drift monitoring and the eval harness, with current numbers
 - [`docs/CHANGE_PLAN.md`](docs/CHANGE_PLAN.md) — prioritised roadmap of next changes
 

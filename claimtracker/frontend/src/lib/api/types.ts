@@ -111,6 +111,17 @@ export interface DecisionResponse {
   model_name: string | null;
   prompt_version: string | null;
   decided_at: string;
+  /** Reviewer/admin only (null for claimants): IsolationForest percentile, 0–1. */
+  anomaly_score: number | null;
+  anomaly_details: AnomalyDetails | null;
+}
+
+export interface AnomalyDetails {
+  model_version: string;
+  flagged: boolean;
+  threshold: number;
+  reasons: { feature: string; z: number; message: string }[];
+  features: Record<string, number>;
 }
 
 export interface ClaimResponse {

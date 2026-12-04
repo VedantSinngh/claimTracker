@@ -51,6 +51,8 @@ class DecisionResponse(BaseModel):
     model_name: Optional[str]
     prompt_version: Optional[str]
     decided_at: datetime
+    anomaly_score: Optional[float] = None
+    anomaly_details: Optional[Dict[str, Any]] = None
 
     model_config = {"from_attributes": True}
 
