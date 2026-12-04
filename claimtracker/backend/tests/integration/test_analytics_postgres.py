@@ -47,8 +47,10 @@ def _load_queries() -> Dict[str, str]:
     `-- N. Title` or `-- Na. Title`; that number is the key ("1", "2a", …).
     """
     raw = ANALYTICS_SQL.read_text(encoding="utf-8")
-    # Statements are separated by semicolons at end of line.
-    statements = [s.strip() for s in raw.split(";") if s.strip()]
+    # Statements are separated by semicolons at end of line. A bare
+    # split(";") also cut at semicolons inside comments ("on average; useful",
+    # "-- claimants only; reviewers…"), which emptied query 3 and truncated 4.
+    statements = [s.strip() for s in re.split(r";[ \t]*$", raw, flags=re.MULTILINE) if s.strip()]
 
     queries: Dict[str, str] = {}
     for stmt in statements:

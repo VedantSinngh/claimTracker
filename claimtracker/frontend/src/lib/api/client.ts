@@ -31,6 +31,7 @@ import type {
   HealthResponse,
   LoginRequest,
   RegisterRequest,
+  Role,
   ReviewCreateRequest,
   ReviewResponse,
   TokenResponse,
@@ -228,6 +229,11 @@ export const authApi = {
       body: payload,
       auth: false,
     });
+  },
+
+  /** Roles the backend lets the public signup form offer. */
+  signupOptions(signal?: AbortSignal): Promise<{ roles: Role[] }> {
+    return request<{ roles: Role[] }>("/auth/signup-options", { signal, auth: false });
   },
 
   me(signal?: AbortSignal): Promise<UserResponse> {

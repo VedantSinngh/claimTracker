@@ -24,12 +24,12 @@ from typing import List, Optional, Tuple
 
 import faiss
 import numpy as np
-from sentence_transformers import SentenceTransformer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.exceptions import RAGIndexNotFound
 from app.core.logging import get_logger
+from app.embeddings import Embedder, get_embedder
 from app.repositories.handbook_repo import HandbookRepository
 
 logger = get_logger(__name__)
@@ -44,26 +44,33 @@ class _RAGCache:
     def __init__(self) -> None:
         self._index: Optional[faiss.Index] = None
         self._chunks: Optional[List[str]] = None
-        self._model: Optional[SentenceTransformer] = None
+        self._model: Optional[Embedder] = None
         self._active_path: Optional[str] = None
 
     @property
     def is_loaded(self) -> bool:
         return self._index is not None and self._chunks is not None
 
-    def load(self, index_dir: str) -> None:
+    def load(self, index_dir: str, stored_chunks: Optional[List[str]] = None) -> None:
         index_path = Path(index_dir) / "index.faiss"
         chunks_path = Path(index_dir) / "chunks.json"
 
-        if not index_path.exists() or not chunks_path.exists():
+        if self._model is None:
+            self._model = get_embedder()
+
+        if index_path.exists() and chunks_path.exists():
+            self._index = faiss.read_index(str(index_path))
+            self._chunks = json.loads(chunks_path.read_text(encoding="utf-8"))
+        elif stored_chunks:
+            # Self-heal: the disk was wiped (container restart / redeploy on an
+            # ephemeral filesystem) but the chunks are in the database.
+            self._index = self._rebuild(stored_chunks, Path(index_dir))
+            self._chunks = list(stored_chunks)
+        else:
             raise RAGIndexNotFound(
                 f"FAISS artefacts not found at '{index_dir}'. "
                 "Please ingest a handbook first."
             )
-        self._index = faiss.read_index(str(index_path))
-        self._chunks = json.loads(chunks_path.read_text(encoding="utf-8"))
-        if self._model is None:
-            self._model = SentenceTransformer(settings.EMBEDDING_MODEL)
         self._active_path = index_dir
         logger.info(
             "rag_cache_loaded",
@@ -71,6 +78,24 @@ class _RAGCache:
             vectors=self._index.ntotal,
             chunks=len(self._chunks),
         )
+
+    def _rebuild(self, chunks: List[str], index_dir: Path) -> faiss.Index:
+        assert self._model is not None
+        embeddings = self._model.encode(
+            chunks, batch_size=64, normalize_embeddings=True, convert_to_numpy=True
+        ).astype("float32")
+        index = faiss.IndexFlatIP(embeddings.shape[1])
+        index.add(embeddings)
+        try:
+            index_dir.mkdir(parents=True, exist_ok=True)
+            faiss.write_index(index, str(index_dir / "index.faiss"))
+            (index_dir / "chunks.json").write_text(
+                json.dumps(chunks, ensure_ascii=False), encoding="utf-8"
+            )
+        except OSError as exc:  # read-only disk: keep serving from memory
+            logger.warning("rag_index_persist_failed", path=str(index_dir), error=str(exc))
+        logger.info("rag_index_rebuilt_from_db", path=str(index_dir), vectors=index.ntotal)
+        return index
 
     def invalidate(self) -> None:
         self._index = None
@@ -135,7 +160,9 @@ class RAGService:
             )
         # Load is CPU-bound; run in executor to keep async loop free
         loop = asyncio.get_event_loop()
-        await loop.run_in_executor(None, _cache.load, active.faiss_index_path)
+        await loop.run_in_executor(
+            None, _cache.load, active.faiss_index_path, active.chunks
+        )
 
     async def retrieve(
         self,

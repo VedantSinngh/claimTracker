@@ -325,6 +325,8 @@ class ClaimService:
 
 async def _fire_webhook(claim_id: UUID, status: str, patient_name: str) -> None:
     """Fire the n8n webhook for claim-decided events. Best-effort, never raises."""
+    if not settings.N8N_WEBHOOK_URL:
+        return  # automation not configured (e.g. Render/Vercel demo deploy)
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             await client.post(

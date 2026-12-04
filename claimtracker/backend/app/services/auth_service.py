@@ -9,7 +9,12 @@ from datetime import timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.exceptions import AuthenticationError, ConflictError, ValidationError
+from app.core.exceptions import (
+    AuthenticationError,
+    AuthorizationError,
+    ConflictError,
+    ValidationError,
+)
 from app.core.logging import get_logger
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models.user import User
@@ -21,13 +26,31 @@ logger = get_logger(__name__)
 settings = get_settings()
 
 
+#: Roles a visitor may pick at signup without an invitation.
+PUBLIC_SIGNUP_ROLES = ("user",)
+ALL_ROLES = ("user", "reviewer", "admin")
+
+
+def allowed_signup_roles() -> tuple[str, ...]:
+    return ALL_ROLES if settings.ALLOW_PRIVILEGED_SIGNUP else PUBLIC_SIGNUP_ROLES
+
+
 class AuthService:
     def __init__(self, session: AsyncSession) -> None:
         self._repo = UserRepository(session)
         self._role_repo = RoleRepository(session)
         self._session = session
 
-    async def register(self, request: RegisterRequest) -> User:
+    async def register(self, request: RegisterRequest, *, trusted: bool = False) -> User:
+        """
+        Create an account. `trusted=True` is for server-side callers (the
+        startup bootstrap) and bypasses the public signup-role policy.
+        """
+        if not trusted and request.role not in allowed_signup_roles():
+            raise AuthorizationError(
+                f"Self-registration as '{request.role}' is disabled. "
+                "Reviewer and admin accounts are provisioned by an administrator."
+            )
         if await self._repo.email_exists(request.email):
             raise ConflictError(f"Email '{request.email}' is already registered.")
 
@@ -52,6 +75,38 @@ class AuthService:
         await self._session.commit()
         logger.info("user_registered", user_id=str(user.id), role=user.role)
         return user
+
+    async def bootstrap_accounts(self) -> list[str]:
+        """
+        Create the BOOTSTRAP_* accounts if configured and missing. Idempotent,
+        so it is safe on every boot. Returns the roles that were created.
+        """
+        created: list[str] = []
+        wanted = [
+            ("admin", settings.BOOTSTRAP_ADMIN_EMAIL, settings.BOOTSTRAP_ADMIN_PASSWORD),
+            ("reviewer", settings.BOOTSTRAP_REVIEWER_EMAIL, settings.BOOTSTRAP_REVIEWER_PASSWORD),
+        ]
+        for role, email, password in wanted:
+            if not email:
+                continue
+            if not password:
+                logger.warning("bootstrap_account_skipped", role=role, reason="no password set")
+                continue
+            if await self._repo.email_exists(email):
+                continue
+            await self.register(
+                RegisterRequest(
+                    email=email,
+                    password=password,
+                    full_name=f"Bootstrap {role.title()}",
+                    role=role,
+                ),
+                trusted=True,
+            )
+            created.append(role)
+        if created:
+            logger.info("bootstrap_accounts_created", roles=created)
+        return created
 
     async def login(self, request: LoginRequest) -> TokenResponse:
         user = await self._repo.get_by_email(request.email)

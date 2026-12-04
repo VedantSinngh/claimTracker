@@ -87,8 +87,8 @@ class FakeEncoder:
 
 @pytest.fixture(autouse=True)
 def fake_embedding_model(monkeypatch):
-    """Swap SentenceTransformer for FakeEncoder and reset the module cache."""
-    monkeypatch.setattr(rag_module, "SentenceTransformer", FakeEncoder)
+    """Swap the real embedder for FakeEncoder and reset the module cache."""
+    monkeypatch.setattr(rag_module, "get_embedder", FakeEncoder)
     rag_module._cache.invalidate()
     rag_module._cache._model = None
     yield
@@ -155,6 +155,26 @@ async def test_load_from_missing_directory_raises(db_session: AsyncSession, tmp_
 
     with pytest.raises(RAGIndexNotFound, match="FAISS artefacts not found"):
         await RAGService(db_session).retrieve("appendicitis")
+
+
+async def test_missing_index_is_rebuilt_from_chunks_stored_in_db(
+    db_session: AsyncSession, tmp_path: Path
+):
+    """
+    Ephemeral-disk recovery: the FAISS files are gone (container restart on
+    Render) but the chunks are on the handbook row, so the service rebuilds
+    the index, persists it again, and still answers.
+    """
+    wiped = tmp_path / "faiss_index" / "wiped"
+    handbook = await _activate_handbook(db_session, wiped)
+    handbook.chunks = CHUNKS
+    await db_session.flush()
+
+    results = await RAGService(db_session).retrieve("exclusion for bariatric surgery", top_k=1)
+
+    assert "General Exclusions" in results[0][0]
+    assert (wiped / "index.faiss").exists()
+    assert json.loads((wiped / "chunks.json").read_text(encoding="utf-8")) == CHUNKS
 
 
 # ── Retrieval ─────────────────────────────────────────────────────────────────
@@ -254,9 +274,9 @@ async def test_index_is_loaded_once_and_cached(
     load_calls: List[str] = []
     original_load = rag_module._cache.load
 
-    def counting_load(path: str) -> None:
+    def counting_load(path: str, *args) -> None:
         load_calls.append(path)
-        original_load(path)
+        original_load(path, *args)
 
     monkeypatch.setattr(rag_module._cache, "load", counting_load)
 
@@ -280,9 +300,9 @@ async def test_invalidate_cache_forces_a_reload(
     load_calls: List[str] = []
     original_load = rag_module._cache.load
 
-    def counting_load(path: str) -> None:
+    def counting_load(path: str, *args) -> None:
         load_calls.append(path)
-        original_load(path)
+        original_load(path, *args)
 
     monkeypatch.setattr(rag_module._cache, "load", counting_load)
 

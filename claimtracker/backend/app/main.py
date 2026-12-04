@@ -37,8 +37,22 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Ensure upload directory exists
     settings.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     settings.FAISS_INDEX_DIR.mkdir(parents=True, exist_ok=True)
+    if settings.BOOTSTRAP_ADMIN_EMAIL or settings.BOOTSTRAP_REVIEWER_EMAIL:
+        await _bootstrap_accounts()
     yield
     logger.info("claimtracker_shutdown")
+
+
+async def _bootstrap_accounts() -> None:
+    """Best-effort: a failure here must not stop the API from starting."""
+    from app.core.database import AsyncSessionLocal
+    from app.services.auth_service import AuthService
+
+    try:
+        async with AsyncSessionLocal() as session:
+            await AuthService(session).bootstrap_accounts()
+    except Exception as exc:  # noqa: BLE001
+        logger.error("bootstrap_accounts_failed", error=str(exc))
 
 
 # ── App factory ────────────────────────────────────────────────────────────────
@@ -57,6 +71,7 @@ def create_app() -> FastAPI:
     application.add_middleware(
         CORSMiddleware,
         allow_origins=settings.allowed_origins_list,
+        allow_origin_regex=settings.ALLOWED_ORIGIN_REGEX or None,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

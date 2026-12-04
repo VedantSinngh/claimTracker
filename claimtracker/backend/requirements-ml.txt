@@ -1,0 +1,12 @@
+# Optional: the original PyTorch embedding backend.
+# Install with:  pip install -r requirements.txt -r requirements-ml.txt
+# and set EMBEDDING_BACKEND=sentence-transformers.
+#
+# Not used by the Docker/Render image — fastembed (ONNX) is the default there
+# because torch alone needs more RAM than a free-tier instance has.
+sentence-transformers==3.0.1
+# transformers must stay contemporary with sentence-transformers 3.0.1:
+# 4.5x moved GenerationMixin, so the newer releases fail on import with
+# "cannot import name 'GenerationMixin' from 'transformers.generation'".
+transformers==4.41.2
+torch==2.3.0

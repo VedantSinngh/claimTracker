@@ -7,11 +7,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 The git root is one level **above** this directory (`D:\Vedant\claimTracker`); the project lives in
 `claimtracker/`. Run `git` from either, but build/test commands from `claimtracker/backend`.
 
-Only `backend/` is implemented so far. `frontend/` (Next.js) and `automation/` (n8n workflow JSON)
-are referenced by `README.md`, `docker-compose.yml`, and `.github/workflows/ci.yml` but **do not
-exist yet** — the frontend CI job and the `frontend`/`n8n` compose services will fail until they
-are created. `docs/DEPLOY_AWS_EC2.md` and the `samples/*.pdf` files are likewise still missing
-(run `python samples/create_sample_pdfs.py`, needs `reportlab`, to generate the PDFs).
+`backend/` (FastAPI) and `frontend/` (Next.js) are both implemented. `automation/` (n8n workflow
+JSON) is referenced by `docker-compose.yml` but not committed yet. Deployment is Render (API +
+Postgres, via the repo-root `render.yaml`) plus Vercel or Render for the frontend — see
+`docs/DEPLOYMENT.md`. The roadmap is `docs/CHANGE_PLAN.md`.
 
 ## Commands
 

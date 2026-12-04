@@ -1,109 +1,82 @@
 # Known Issues
 
-Status as of the `feat/backend-closeout` branch. Each entry says what is wrong,
-how it was found, what it breaks, and the recommended fix.
+Status as of the `feat/deploy-render-vercel` branch. Each entry says what was
+wrong, how it was found, what it broke, and how it was fixed.
 
-Everything in **Open** below was found by tests written during the close-out.
-The tests are committed as-is and currently fail — they are the reproduction
-case, so they should stay red until the bug is fixed rather than be skipped.
+Issues #1 and #2 were found by tests written during the close-out. Those tests
+now pass, and they stay in the suite as regression tests.
 
 ---
 
-## OPEN — must fix before the demo
+## OPEN
 
-### 1. `parse_general_exclusions` seeds *covered benefits* as exclusions ⚠️ CRITICAL
+Nothing is open. #1 and #2 below were fixed on `feat/deploy-render-vercel`,
+together with #9 and #10, which were found while fixing them.
 
-**The bug.** `app/services/handbook_service.py::parse_general_exclusions` finds
-its section with `_EXCLUSION_HEADER_RE.search(text)`, which returns the **first**
-match. In the sample handbook that first match is the line in the **table of
-contents** on page 1:
+---
 
-```
-TABLE OF CONTENTS
-1. Introduction
-2. Covered Benefits
-3. Claim Submission Process
-4. General Exclusions          ← matches here
-```
+## RESOLVED on `feat/deploy-render-vercel`
 
-It then takes the next 3000 characters, which is Sections 1–3 — *Introduction*,
-*Covered Benefits* and *Claim Submission* — and parses their bullets as
-exclusions. The real Section 4 is never reached.
+### 1. `parse_general_exclusions` seeded *covered benefits* as exclusions ✅
 
-**Observed result.** 32 terms are seeded, and they are the wrong ones:
+**Was:** the first match for "General Exclusions" was the **table of
+contents** line on page 1. The next 3000 characters (Sections 1–3, the
+covered benefits) were parsed as exclusions, so `"1 hospitalisation"` was
+seeded and **every hospitalisation claim was auto-rejected**.
 
-```
-"contact information", "1 hospitalisation", "room rent up to $500 per day",
-"surgeon fees up to $10,000 per procedure", "anaesthesia charges",
-"icu charges up to $1,500 per day", "operation theatre charges",
-"2 day care procedures", ...
-```
+**Fix** (`app/services/handbook_service.py`):
+- `_find_exclusions_heading` prefers a `SECTION n: GENERAL EXCLUSIONS`
+  heading line, then the *last* heading-only line, and only then any
+  mention.
+- The section is bounded by the next `SECTION n` heading or an all-caps
+  label (`IMPORTANT:`), not by a fixed window.
+- Items that wrap onto continuation lines are joined, so terms are complete
+  ("… unless resulting from an accident causing bodily injury").
 
-**Why it is critical.** The exclusions table is the deterministic safety net
-that runs *before* the LLM. Seeded with inverted data, it rejects exactly the
-claims it should approve. The `bill_accepted.pdf` scenario — a covered
-emergency appendectomy — is rejected like this:
+The real handbook now yields exactly its 15 exclusions. Regression tests:
+`TestParseGeneralExclusionsRealLayout`, plus assertions in
+`test_ingest_seeds_exclusions_from_the_handbook` that `hospitalisation`,
+`room rent` and `surgeon fees` are absent. The 5 sample-pipeline tests that
+failed are green.
 
-```
-matched_exclusion: "1 hospitalisation"
-match_method:      "exact_substring"
-match_score:       100.0
-diagnosis:         "acute appendicitis"
-```
+### 2. Synonym expansion was dead for handbook-derived terms ✅
 
-The claim form's `claim_item` is "Hospitalisation", which is a substring of the
-bogus exclusion term "1 hospitalisation", so `ExclusionCheckValidator` fails the
-claim at step 4 and the chain never reaches the RAG policy check. **Every
-hospitalisation claim is auto-rejected.**
+**Was:** `_SYNONYMS.get(excl_term)` was keyed on short canonical words, so
+the long handbook phrases never matched. Generic fuzzy matching also ran
+*before* synonyms, so "bariatric surgery" was reported as "cosmetic surgery"
+because both contain "surgery".
 
-**Tests that reproduce it** (5 failures, all this one cause):
+**Fix** (`app/validators/exclusion_check.py`):
+- An inverted `synonym → canonical` map is built once.
+- Canonical keys are resolved to the stored phrase by whole-word
+  containment, then `token_set_ratio`.
+- Synonyms are checked **before** generic fuzzy matching.
 
-- `tests/integration/test_sample_claims_pipeline.py::test_sample_reaches_expected_outcome[normal_illness_accepted]`
-- `…::test_chain_short_circuits_before_the_llm[normal_illness_accepted]`
-- `…::test_accepted_claim_carries_citations_and_confidence`
-- `…::test_accepted_claim_passes_all_deterministic_validators`
-- `…::test_decision_prompt_masks_pii_and_fences_bill_text`
+Regression tests: `TestHandbookPhrasedExclusions`. "gastric bypass", "sleep
+apnea", "IVF", "rhinoplasty" and "AIDS" each resolve to the right handbook
+phrase.
 
-Also the pre-existing `tests/unit/test_handbook_chunking.py::TestParseGeneralExclusions::test_stops_at_next_section_header`,
-which asserts the parser stops at the next section — it does not. The existing
-stop check only matches `^[A-Z][A-Z\s]{5,}:`, and because it is applied to text
-*already captured by the bullet regex*, a line like `SECTION 5: CONTACT
-INFORMATION` is never tested against it.
+### 9. Qualifier clauses and partial words caused false rejections ✅
 
-**Recommended fix** (three parts):
+Found while fixing #2, once the terms became full sentences. The diagnosis
+"accident" matched both the dental exclusion ("… *unless* resulting from an
+accident") and "aviation **accident**s". **Fix:** matching ignores
+everything from `unless` / `other than` / `except` / `(` onward (the full
+term is still reported), and all substring checks are whole-word.
 
-1. Anchor on the real section, not the first mention. Prefer the **last** match,
-   or require the header to be at the start of a line and not followed on the
-   same line by a page number / dotted leader. A section-numbered form such as
-   `SECTION\s+\d+\s*:?\s*GENERAL\s+EXCLUSIONS` would skip the ToC entry outright.
-2. Bound the section by the **next section header** rather than a fixed 3000-char
-   window — scan forward for `^\s*SECTION\s+\d+` (or end of text) and slice there.
-3. Make the bullet loop break on a section header before stripping it to a term.
+### 10. Anyone could self-register as admin ✅
 
-Add a regression test asserting the seeded terms *include* "obesity treatment
-including bariatric surgery" and *exclude* anything from Section 2 (Covered
-Benefits) — the current `test_handbook_ingestion.py::test_ingest_seeds_exclusions_from_the_handbook`
-passes only because it checks for substrings like "obesity" that happen to
-appear; it should also assert the absence of "hospitalisation".
+`/auth/register` accepted `role: "admin"` from any caller, so anyone who
+could reach the API could make themselves admin.
 
-### 2. Synonym expansion is dead for handbook-derived terms
+**Fix:**
+- `ALLOW_PRIVILEGED_SIGNUP` (`render.yaml` sets it to `false`) limits public
+  signup to `user`.
+- `BOOTSTRAP_ADMIN_*` / `BOOTSTRAP_REVIEWER_*` create privileged accounts
+  at startup. This is idempotent.
+- `GET /auth/signup-options` tells the register page which roles to offer.
 
-**The bug.** `app/validators/exclusion_check.py::_SYNONYMS` is keyed on short
-canonical terms (`"obesity"`, `"cosmetic surgery"`). The lookup is
-`_SYNONYMS.get(excl_term)`, where `excl_term` is whatever came out of the
-handbook — long phrases like `"obesity treatment including bariatric surgery"`.
-Those never match a key, so step 3 of the matcher (synonym expansion) never
-fires on real data. It only works when exclusions are typed in by hand via the
-admin endpoint using exactly the canonical wording.
-
-**Test that reproduces it:** `tests/unit/test_exclusion_check_validator.py::TestExclusionCheckValidator::test_fail_synonym_match_bariatric`
-(pre-existing, asserts `"obesity"` is matched but gets `"cosmetic surgery"`).
-
-**Recommended fix.** Invert the mapping: build `synonym → canonical` once at
-module load, then for each search target check whether any synonym appears in
-it, and separately fuzzy-match the target against the *keys*. Match the
-canonical term against the stored exclusion with `token_set_ratio` so a long
-handbook phrase containing "obesity" still resolves.
+Tests: `tests/integration/test_signup_policy.py`.
 
 ---
 
