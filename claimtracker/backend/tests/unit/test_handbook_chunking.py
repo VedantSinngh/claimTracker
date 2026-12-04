@@ -154,3 +154,45 @@ class TestParseGeneralExclusions:
         terms = parse_general_exclusions(text)
         for term in terms:
             assert len(term) > 3
+
+
+class TestParseGeneralExclusionsRealLayout:
+    """Regression for KNOWN_ISSUES #1: a ToC entry precedes the real section."""
+
+    _HANDBOOK = (
+        "TABLE OF CONTENTS\n"
+        "1. Introduction\n"
+        "2. Covered Benefits\n"
+        "4. General Exclusions\n"
+        "5. Contact Information\n"
+        "SECTION 2: COVERED BENEFITS\n"
+        "2.1 Hospitalisation\n"
+        "- Room rent up to $500 per day\n"
+        "- Surgeon fees up to $10,000 per procedure\n"
+        "SECTION 4: GENERAL EXCLUSIONS\n"
+        "The following conditions and treatments are NOT covered under this policy:\n"
+        "1. Pre-existing conditions diagnosed or treated within 48 months\n"
+        "before the policy start date\n"
+        "2. Obesity treatment including bariatric surgery\n"
+        "IMPORTANT: This exclusions list is not exhaustive.\n"
+        "SECTION 5: CONTACT INFORMATION\n"
+        "- Customer Service: 1-800-MEDICOVER\n"
+    )
+
+    def test_uses_the_section_not_the_table_of_contents(self):
+        terms = parse_general_exclusions(self._HANDBOOK)
+        assert "obesity treatment including bariatric surgery" in terms
+        joined = " | ".join(terms)
+        for covered in ("hospitalisation", "room rent", "surgeon fees", "contact"):
+            assert covered not in joined
+
+    def test_wrapped_items_are_joined(self):
+        terms = parse_general_exclusions(self._HANDBOOK)
+        assert (
+            "pre-existing conditions diagnosed or treated within 48 months "
+            "before the policy start date"
+        ) in terms
+
+    def test_stops_at_important_label(self):
+        terms = parse_general_exclusions(self._HANDBOOK)
+        assert len(terms) == 2

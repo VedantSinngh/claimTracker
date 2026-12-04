@@ -5,6 +5,12 @@
 
 ---
 
+## Deploy
+
+Backend + Postgres on **Render** (`render.yaml` Blueprint), frontend on **Vercel** or Render. Step by step: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
+---
+
 ## Problem
 
 Insurers receive thousands of medical bills that human consultants manually cross-reference against a policy handbook — a process taking 15–20 days per claim with high error rates. ClaimTracker automates this: a user uploads a bill, the system extracts the details, checks the claim against the handbook using Retrieval-Augmented Generation (RAG), and returns an ACCEPTED / REJECTED / NEEDS_REVIEW decision with a cited executive summary — in seconds.
@@ -62,21 +68,21 @@ Insurers receive thousands of medical bills that human consultants manually cros
 |---|---|
 | Backend | Python 3.11, FastAPI, Pydantic v2, SQLAlchemy 2.0 |
 | Database | PostgreSQL (SQLite for local dev) + Alembic migrations |
-| AI / LLM | Groq API (Llama 3.x) + sentence-transformers + FAISS |
+| AI / LLM | Groq API (Llama 3.3) + all-MiniLM-L6-v2 embeddings (fastembed/ONNX, or sentence-transformers) + FAISS |
 | OCR | pytesseract + pdf2image + pdfplumber |
 | Frontend | Next.js 14 App Router + TypeScript + Tailwind CSS |
 | Automation | n8n (Docker) |
 | DevOps | Docker + docker-compose + GitHub Actions CI |
-| Deployment | AWS EC2 (see `docs/DEPLOY_AWS_EC2.md`) |
+| Deployment | Render (API + Postgres, Docker) + Vercel (frontend) — see `docs/DEPLOYMENT.md` |
 
 ---
 
 ## Quick Start (Docker)
 
 ```bash
-# 1. Clone and configure
-git clone <repo-url> claimtracker
-cd claimtracker
+# 1. Clone and configure (the project lives one level down)
+git clone https://github.com/VedantSinngh/claimTracker.git
+cd claimTracker/claimtracker
 cp .env.example .env
 # Edit .env — set SECRET_KEY and GROQ_API_KEY
 
@@ -130,17 +136,30 @@ claimtracker/
 ├── frontend/         # Next.js App Router
 ├── db/               # analytics.sql
 ├── docs/             # Architecture, ER diagram, interview notes
-├── automation/       # n8n workflow JSON
 ├── samples/          # Test PDFs for all 4 claim scenarios
 └── docker-compose.yml
 ```
 
 ---
 
-## Phases
+## Status
 
-| Phase | Status | What |
-|---|---|---|
+| Area | Status |
+|---|---|
+| Auth (JWT, roles lookup table, signup policy) | ✅ |
+| Handbook ingestion → chunks → embeddings → FAISS (self-heals from DB) | ✅ |
+| OCR + LLM extraction | ✅ |
+| Validator chain + deterministic exclusion engine | ✅ |
+| RAG decision + cited executive summary | ✅ |
+| Reviewer flow + audit logs | ✅ |
+| Frontend pages (claims, reviews, admin) | ✅ |
+| Analytics SQL + `/analytics` API | ✅ (dashboard page: planned) |
+| CI (lint, tests, real-Postgres migrations), Render + Vercel deploy | ✅ |
+| n8n workflow JSON (`automation/`) | 🔜 webhook is fired; workflow file not committed yet |
+
+Roadmap: [`docs/CHANGE_PLAN.md`](docs/CHANGE_PLAN.md).
+
+---|---|---|
 | 1 | ✅ Complete | Repo, Docker, DB models, Alembic, Auth |
 | 2 | 🔜 Next | Handbook ingestion + FAISS index |
 | 3 | 🔜 | OCR + LLM extraction |
@@ -159,7 +178,8 @@ claimtracker/
 - [`docs/ER_DIAGRAM.md`](docs/ER_DIAGRAM.md) — Mermaid ER diagram
 - [`docs/RESPONSIBLE_AI.md`](docs/RESPONSIBLE_AI.md) — PII masking, audit, explainability
 - [`docs/INTERVIEW_NOTES.md`](docs/INTERVIEW_NOTES.md) — Tech choices, trade-offs, scaling plan
-- [`docs/DEPLOY_AWS_EC2.md`](docs/DEPLOY_AWS_EC2.md) — EC2 deployment guide
+- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) — Render + Vercel deployment guide
+- [`docs/CHANGE_PLAN.md`](docs/CHANGE_PLAN.md) — prioritised roadmap of next changes
 
 ---
 

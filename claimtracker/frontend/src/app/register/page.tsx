@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Alert } from "@/components/Alert";
 import { Spinner } from "@/components/Spinner";
@@ -30,6 +30,23 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<Role>("user");
+  // Until the backend answers, offer only "user": it is always allowed, and
+  // a production backend refuses reviewer/admin self-signup.
+  const [allowedRoles, setAllowedRoles] = useState<readonly Role[]>(["user"]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    authApi
+      .signupOptions(controller.signal)
+      .then(({ roles }) => {
+        const known = ROLES.filter((r) => roles.includes(r));
+        if (known.length > 0) setAllowedRoles(known);
+      })
+      .catch(() => {
+        /* keep the safe default */
+      });
+    return () => controller.abort();
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -79,7 +96,9 @@ export default function RegisterPage() {
     <div className="mx-auto max-w-sm">
       <h1 className="text-2xl font-semibold">Create an account</h1>
       <p className="mt-1 text-sm text-slate-500">
-        Pick a role to see the matching parts of the app.
+        {allowedRoles.length > 1
+          ? "Pick a role to see the matching parts of the app."
+          : "Sign up to submit and track your claims."}
       </p>
 
       <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
@@ -161,29 +180,31 @@ export default function RegisterPage() {
           )}
         </div>
 
-        <div>
-          <label htmlFor="role" className="field-label">
-            Role
-          </label>
-          <select
-            id="role"
-            name="role"
-            className="field-input"
-            value={role}
-            onChange={(event) => setRole(event.target.value as Role)}
-            disabled={submitting}
-          >
-            {ROLES.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
-          <p className="mt-1 text-xs text-slate-500">
-            Open registration of reviewers and admins is a demo convenience —
-            a real deployment would invite them instead.
-          </p>
-        </div>
+        {allowedRoles.length > 1 && (
+          <div>
+            <label htmlFor="role" className="field-label">
+              Role
+            </label>
+            <select
+              id="role"
+              name="role"
+              className="field-input"
+              value={role}
+              onChange={(event) => setRole(event.target.value as Role)}
+              disabled={submitting}
+            >
+              {allowedRoles.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-xs text-slate-500">
+              Open registration of reviewers and admins is a demo convenience —
+              a real deployment would invite them instead.
+            </p>
+          </div>
+        )}
 
         <button type="submit" className="btn-primary w-full" disabled={submitting}>
           {submitting ? <Spinner label="Creating your account" /> : "Create account"}

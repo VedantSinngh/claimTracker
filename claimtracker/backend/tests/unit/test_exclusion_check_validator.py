@@ -161,3 +161,64 @@ class TestExclusionCheckValidator:
         assert "matched_exclusion" in result.details
         assert "match_method" in result.details
         assert "match_score" in result.details
+
+
+# ── Regression: real handbook phrasing (KNOWN_ISSUES #2) ───────────────────────
+# Terms exactly as parse_general_exclusions() seeds them from the sample PDF.
+HANDBOOK_EXCLUSIONS = [
+    "pre-existing conditions diagnosed or treated within 48 months before the policy start date",
+    "cosmetic surgery, plastic surgery, or aesthetic procedures unless required due to accident",
+    "hiv/aids and related opportunistic infections",
+    "dental treatment and orthodontic procedures unless resulting from an accident causing bodily injury",
+    "pregnancy and childbirth (unless optional maternity rider is active)",
+    "infertility treatment and assisted reproduction",
+    "aviation accidents (other than as a fare-paying passenger)",
+    "obesity treatment including bariatric surgery",
+    "sleep disorders and related treatments",
+]
+
+
+class TestHandbookPhrasedExclusions:
+    @pytest.mark.parametrize(
+        "diagnosis, expected_fragment",
+        [
+            ("gastric bypass", "obesity"),            # synonym → long handbook phrase
+            ("sleep apnea", "sleep disorders"),
+            ("in vitro fertilization", "infertility"),
+            ("rhinoplasty", "cosmetic surgery"),
+            ("antiretroviral therapy for aids", "hiv/aids"),
+        ],
+    )
+    async def test_synonym_resolves_to_handbook_phrase(self, validator, diagnosis, expected_fragment):
+        ctx = ClaimContext(
+            extracted_diagnosis=diagnosis,
+            claim_item="Treatment",
+            exclusion_terms=HANDBOOK_EXCLUSIONS,
+        )
+        result = await validator.validate(ctx)
+        assert result.outcome == ValidationOutcome.FAIL
+        assert expected_fragment in result.details["matched_exclusion"]
+
+    async def test_bariatric_is_not_reported_as_cosmetic(self, validator):
+        """Synonyms resolve before generic fuzzy, which matched on 'surgery'."""
+        ctx = ClaimContext(
+            extracted_diagnosis="bariatric surgery",
+            claim_item="Bariatric surgery",
+            exclusion_terms=HANDBOOK_EXCLUSIONS,
+        )
+        result = await validator.validate(ctx)
+        assert "obesity" in result.details["matched_exclusion"]
+
+    @pytest.mark.parametrize("diagnosis", ["accident", "passenger injury", "acute appendicitis"])
+    async def test_qualifier_clauses_do_not_cause_matches(self, validator, diagnosis):
+        """
+        "... unless resulting from an accident" is an exception to the
+        exclusion; a claim for an accident must not be rejected by it.
+        """
+        ctx = ClaimContext(
+            extracted_diagnosis=diagnosis,
+            claim_item="Hospitalisation",
+            exclusion_terms=HANDBOOK_EXCLUSIONS,
+        )
+        result = await validator.validate(ctx)
+        assert result.outcome == ValidationOutcome.PASS, result.reason

@@ -28,12 +28,12 @@ import faiss
 import numpy as np
 import pdfplumber
 from fastapi import UploadFile
-from sentence_transformers import SentenceTransformer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.exceptions import ValidationError
 from app.core.logging import get_logger
+from app.embeddings import Embedder, get_embedder
 from app.models.exclusion import Exclusion
 from app.models.handbook import HandbookVersion
 from app.repositories.exclusion_repo import ExclusionRepository
@@ -49,13 +49,12 @@ CHUNK_OVERLAP = 200     # characters
 MIN_CHUNK_LENGTH = 50   # discard very short chunks (headers, page numbers)
 
 
-def _get_embedding_model() -> SentenceTransformer:
+def _get_embedding_model() -> Embedder:
     """
-    Load the SentenceTransformer model.
-    In production this would be cached as a module singleton.
-    Deferred here so tests that don't need it won't download the model.
+    Return the process-wide embedder (fastembed or sentence-transformers, per
+    EMBEDDING_BACKEND). Deferred so tests that don't need it never load it.
     """
-    return SentenceTransformer(settings.EMBEDDING_MODEL)
+    return get_embedder()
 
 
 # ── Text extraction ────────────────────────────────────────────────────────────
@@ -118,7 +117,7 @@ def chunk_text(text: str, chunk_size: int = CHUNK_SIZE, overlap: int = CHUNK_OVE
 
 def build_faiss_index(
     chunks: List[str],
-    model: SentenceTransformer,
+    model: Embedder,
 ) -> Tuple[faiss.Index, np.ndarray]:
     """
     Embed all chunks and return (faiss_index, embeddings_matrix).
@@ -167,37 +166,93 @@ _EXCLUSION_HEADER_RE = re.compile(
     r"general\s+exclusions?",
     re.IGNORECASE,
 )
-_BULLET_RE = re.compile(
-    r"^\s*(?:\d+[\.\)]\s*|[a-z][\.\)]\s*|[-•*]\s+)(.+)",
+# A line that *is* the section heading, optionally numbered:
+#   "SECTION 4: GENERAL EXCLUSIONS", "4. General Exclusions", "General Exclusions:"
+_EXCLUSION_HEADING_LINE_RE = re.compile(
+    r"^[ \t]*(?P<prefix>section[ \t]+\d+[ \t]*[:.\-]?[ \t]*|\d+[.)][ \t]*)?"
+    r"general[ \t]+exclusions?[ \t]*:?[ \t]*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+# Where the exclusions section ends: the next numbered section heading, or an
+# all-caps label such as "IMPORTANT:" / "CONTACT INFORMATION:".
+_SECTION_END_RE = re.compile(
+    # Case-insensitive for "section", but the label branch must stay
+    # upper-case only, or the intro sentence ending in ":" would match.
+    r"^[ \t]*(?:(?i:section)[ \t]+\d+\b|[A-Z][A-Z \t]{5,}:)",
     re.MULTILINE,
 )
+_BULLET_RE = re.compile(
+    r"^\s*(?:\d+[\.\)]\s*|[a-z][\.\)]\s*|[-•*]\s+)(.+)",
+)
+_MAX_SECTION_CHARS = 5000  # safety bound if no end marker is found
+
+
+def _find_exclusions_heading(text: str) -> "re.Match[str] | None":
+    """
+    Locate the real "General Exclusions" heading, not a mention of it.
+
+    The table of contents lists "4. General Exclusions" on page 1, before the
+    section itself. Taking the first match (the old behaviour) parsed the
+    *covered benefits* as exclusions. Preference order:
+      1. a "SECTION n: GENERAL EXCLUSIONS" heading line,
+      2. the last heading-only line (the ToC entry always precedes the body),
+      3. any mention at all (legacy fallback for free-form documents).
+    """
+    headings = list(_EXCLUSION_HEADING_LINE_RE.finditer(text))
+    sectioned = [
+        m for m in headings
+        if m.group("prefix") and m.group("prefix").strip().lower().startswith("section")
+    ]
+    if sectioned:
+        return sectioned[-1]
+    if headings:
+        return headings[-1]
+    return _EXCLUSION_HEADER_RE.search(text)
+
+
+def _clean_term(term: str) -> str:
+    term = re.sub(r"\s+", " ", term)
+    return re.sub(r"[;:,\.]+$", "", term).strip().lower()
 
 
 def parse_general_exclusions(text: str) -> List[str]:
     """
-    Find the 'General Exclusions' section and extract individual terms.
-    Returns a list of lowercase, stripped exclusion terms.
-    Strategy: find the section header, take the next 3000 chars, extract bullet items.
+    Extract the bullet items of the 'General Exclusions' section as
+    lowercase terms.
+
+    The section runs from its heading to the next section heading (bounded by
+    `_MAX_SECTION_CHARS`). Items that wrap onto continuation lines are joined,
+    so "Dental treatment ... unless resulting / from an accident" stays one
+    term rather than a truncated fragment.
     """
-    match = _EXCLUSION_HEADER_RE.search(text)
-    if not match:
+    heading = _find_exclusions_heading(text)
+    if heading is None:
         logger.warning("exclusions_section_not_found")
         return []
 
-    # Take up to 3000 characters after the header
-    section = text[match.end(): match.end() + 3000]
+    body = text[heading.end(): heading.end() + _MAX_SECTION_CHARS]
+    end = _SECTION_END_RE.search(body)
+    if end:
+        body = body[: end.start()]
 
-    terms: List[str] = []
-    for m in _BULLET_RE.finditer(section):
-        term = m.group(1).strip()
-        # Stop if we hit a new section header (e.g. "Section X:")
-        if re.match(r"^[A-Z][A-Z\s]{5,}:", term):
-            break
-        if len(term) > 3:
-            # Clean: strip trailing punctuation, lowercase
-            term = re.sub(r"[;:,\.]+$", "", term).strip().lower()
-            terms.append(term)
+    items: List[str] = []
+    current: List[str] | None = None
+    for line in body.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        bullet = _BULLET_RE.match(line)
+        if bullet:
+            if current:
+                items.append(" ".join(current))
+            current = [bullet.group(1).strip()]
+        elif current is not None:
+            current.append(stripped)  # wrapped continuation of the item
+        # Lines before the first bullet are the section's intro sentence.
+    if current:
+        items.append(" ".join(current))
 
+    terms = [t for t in (_clean_term(i) for i in items) if len(t) > 3]
     logger.info("exclusions_parsed", count=len(terms))
     return terms
 
@@ -266,6 +321,7 @@ class HandbookService:
             file_path=str(file_path),
             chunk_count=len(chunks),
             faiss_index_path=str(version_dir),
+            chunks=chunks,
             is_active=True,
             uploaded_by=uploaded_by,
         )

@@ -1,0 +1,81 @@
+# Render Blueprint — one-click deploy of the full stack.
+# Dashboard → New → Blueprint → pick this repo. Render reads this file from
+# the repository root and creates the database and both web services.
+#
+# After the first deploy, fill in the `sync: false` values it prompts for:
+#   * GROQ_API_KEY         (claimtracker-api)  — your key from console.groq.com
+#   * BOOTSTRAP_ADMIN_EMAIL / _PASSWORD and BOOTSTRAP_REVIEWER_EMAIL / _PASSWORD
+#                          (claimtracker-api)  — the only way to get admin and
+#                                                 reviewer accounts, since public
+#                                                 signup is limited to `user`
+#   * NEXT_PUBLIC_API_URL  (claimtracker-web)  — the API's public URL,
+#                                                 e.g. https://claimtracker-api.onrender.com
+# Using Vercel for the frontend instead? Skip/delete `claimtracker-web` and
+# see claimtracker/docs/DEPLOYMENT.md.
+
+databases:
+  - name: claimtracker-db
+    plan: free              # free Postgres expires after 30 days on Render
+    databaseName: claimtracker
+    user: claimuser
+
+services:
+  # ── FastAPI backend (Docker: needs tesseract + poppler) ────────────
+  - type: web
+    name: claimtracker-api
+    runtime: docker
+    plan: free
+    rootDir: claimtracker/backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: claimtracker-db
+          property: connectionString   # postgresql://… — normalised to asyncpg in config.py
+      - key: SECRET_KEY
+        generateValue: true
+      # Public signup creates `user` accounts only; privileged accounts are
+      # created at boot from the BOOTSTRAP_* values below.
+      - key: ALLOW_PRIVILEGED_SIGNUP
+        value: "false"
+      - key: BOOTSTRAP_ADMIN_EMAIL
+        sync: false
+      - key: BOOTSTRAP_ADMIN_PASSWORD
+        sync: false
+      - key: BOOTSTRAP_REVIEWER_EMAIL
+        sync: false
+      - key: BOOTSTRAP_REVIEWER_PASSWORD
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: llama-3.3-70b-versatile
+      - key: EMBEDDING_BACKEND
+        value: fastembed
+      - key: N8N_WEBHOOK_URL
+        value: ""                      # no n8n on Render; the webhook is skipped
+      - key: ALLOWED_ORIGINS
+        value: http://localhost:3000
+      # Accepts the Render frontend and Vercel production + preview URLs.
+      - key: ALLOWED_ORIGIN_REGEX
+        value: ^https://claimtracker[a-z0-9-]*\.(onrender\.com|vercel\.app)$
+
+  # ── Next.js frontend (optional — or deploy it on Vercel) ───────────
+  - type: web
+    name: claimtracker-web
+    runtime: node
+    plan: free
+    rootDir: claimtracker/frontend
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start -- -p $PORT
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: NEXT_PUBLIC_API_URL
+        sync: false

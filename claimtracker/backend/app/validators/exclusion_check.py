@@ -14,7 +14,8 @@ of only the LLM?" — deterministic safety before probabilistic reasoning.
 """
 from __future__ import annotations
 
-from typing import List
+import re
+from typing import Dict, List
 
 from rapidfuzz import fuzz, process
 
@@ -46,6 +47,55 @@ _SYNONYMS: dict[str, list[str]] = {
     "sleep disorders": ["insomnia", "sleep apnea", "narcolepsy"],
     "experimental": ["clinical trial", "experimental treatment", "investigational"],
 }
+
+
+# Inverted once at import: every synonym (and each canonical key itself)
+# points at its canonical key, e.g. "gastric bypass" -> "obesity".
+_SYNONYM_TO_CANONICAL: Dict[str, str] = {
+    **{syn: canon for canon, syns in _SYNONYMS.items() for syn in syns},
+    **{canon: canon for canon in _SYNONYMS},
+}
+
+# Handbook terms carry exceptions ("... unless required due to accident",
+# "(other than as a fare-paying passenger)"). Matching against those words
+# would reject the very cases the clause *allows* — a diagnosis of
+# "accident" must not hit the dental exclusion — so matching uses only the
+# part before the qualifier. The full term is still what gets reported.
+_QUALIFIER_RE = re.compile(r"\s*(?:\(|\b(?:unless|other than|except)\b).*$")
+
+
+def _core(term: str) -> str:
+    core = _QUALIFIER_RE.sub("", term).strip(" ,;")
+    return core or term
+
+
+def _contains_phrase(haystack: str, needle: str) -> bool:
+    """
+    Whole-word containment. Plain `in` let the diagnosis "accident" match
+    "aviation accidents" and reject an ordinary accident claim.
+    """
+    if not needle:
+        return False
+    return re.search(rf"(?<!\w){re.escape(needle)}(?!\w)", haystack) is not None
+
+
+def _resolve_canonical(canonical: str, cores: Dict[str, str]) -> tuple[str | None, float]:
+    """
+    Find the stored exclusion that a canonical key (e.g. "obesity") refers
+    to. Handbook terms are long phrases ("obesity treatment including
+    bariatric surgery"), so this is a token-set comparison, not a dict
+    lookup — that mismatch is why synonym expansion never fired before.
+    """
+    best_term, best_score = None, 0.0
+    for term, core in cores.items():
+        if _contains_phrase(core, canonical):
+            return term, 100.0
+        score = fuzz.token_set_ratio(canonical, core)
+        if score > best_score:
+            best_term, best_score = term, score
+    if best_score >= _FUZZY_THRESHOLD:
+        return best_term, best_score
+    return None, 0.0
 
 
 class ExclusionCheckValidator(BaseValidator):
@@ -121,37 +171,49 @@ class ExclusionCheckValidator(BaseValidator):
     ) -> tuple[str | None, str, float]:
         """
         Returns (matched_term, method, score) or (None, "", 0) if no match.
+
+        Order matters: synonyms are resolved *before* generic fuzzy matching.
+        Otherwise "bariatric surgery" fuzzy-matches "cosmetic surgery" on the
+        shared word "surgery" and is reported against the wrong exclusion.
         """
+        cores = {term: _core(term) for term in exclusion_terms}
+
         for target in search_targets:
             # ── 1. Exact substring ────────────────────────────────
-            for term in exclusion_terms:
-                if term in target or target in term:
+            for term, core in cores.items():
+                if _contains_phrase(target, core) or _contains_phrase(core, target):
                     return term, "exact_substring", 100.0
 
-            # ── 2. Fuzzy match ────────────────────────────────────
+            # ── 2. Synonym → canonical → stored exclusion ─────────
+            for synonym, canonical in _SYNONYM_TO_CANONICAL.items():
+                if _contains_phrase(target, synonym):
+                    term, _ = _resolve_canonical(canonical, cores)
+                    if term:
+                        return term, "synonym_exact", 100.0
+
+            # ── 3. Fuzzy match against the exclusion terms ────────
             best = process.extractOne(
                 target,
-                exclusion_terms,
+                cores,
                 scorer=fuzz.token_set_ratio,
                 score_cutoff=_FUZZY_THRESHOLD,
             )
             if best:
-                return best[0], "fuzzy_match", best[1]
+                # extractOne on a dict returns (core, score, key)
+                return best[2], "fuzzy_match", best[1]
 
-            # ── 3. Synonym expansion ──────────────────────────────
-            for excl_term in exclusion_terms:
-                synonyms = _SYNONYMS.get(excl_term, [])
-                for synonym in synonyms:
-                    if synonym in target or target in synonym:
-                        return excl_term, "synonym_exact", 100.0
-                    syn_score = fuzz.token_set_ratio(target, synonym)
-                    if syn_score >= _FUZZY_THRESHOLD:
-                        return excl_term, "synonym_fuzzy", syn_score
+            # ── 4. Fuzzy match against synonyms ───────────────────
+            for synonym, canonical in _SYNONYM_TO_CANONICAL.items():
+                syn_score = fuzz.token_set_ratio(target, synonym)
+                if syn_score >= _FUZZY_THRESHOLD:
+                    term, _ = _resolve_canonical(canonical, cores)
+                    if term:
+                        return term, "synonym_fuzzy", syn_score
 
-        # ── 4. Check bill text for any exclusion terms ────────────
+        # ── 5. Check bill text for any exclusion terms ────────────
         if bill_text:
-            for term in exclusion_terms:
-                if term in bill_text:
+            for term, core in cores.items():
+                if _contains_phrase(bill_text, core):
                     return term, "bill_text_substring", 90.0
 
         return None, "", 0.0

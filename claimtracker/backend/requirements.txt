@@ -36,15 +36,17 @@ scikit-learn==1.5.0
 
 # ─── AI / LLM ─────────────────────────────────────────────────────
 groq==0.9.0
-sentence-transformers==3.0.1
-# transformers must stay contemporary with sentence-transformers 3.0.1:
-# 4.5x moved GenerationMixin, so the newer releases fail on import with
-# "cannot import name 'GenerationMixin' from 'transformers.generation'".
-transformers==4.41.2
+faiss-cpu==1.8.0
+# Embeddings: fastembed runs all-MiniLM-L6-v2 through ONNX Runtime — same
+# model and vectors as sentence-transformers, without PyTorch. That takes the
+# image from ~2.5 GB to well under 1 GB and the resident memory from ~600 MB
+# to ~150 MB, which is what lets the API fit a 512 MB Render/free-tier box.
+# The PyTorch backend is still available: see requirements-ml.txt and
+# EMBEDDING_BACKEND=sentence-transformers.
+fastembed==0.3.6
+onnxruntime==1.18.1
 tokenizers==0.19.1
 huggingface-hub==0.23.4
-faiss-cpu==1.8.0
-torch==2.3.0               # sentence-transformers dependency
 
 # ─── OCR ──────────────────────────────────────────────────────────
 pytesseract==0.3.10

@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_user, get_db, CurrentUser
 from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserResponse
-from app.services.auth_service import AuthService
+from app.services.auth_service import AuthService, allowed_signup_roles
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -23,6 +23,12 @@ async def register(
     svc = AuthService(db)
     user = await svc.register(body)
     return user
+
+
+@router.get("/signup-options")
+async def signup_options() -> dict:
+    """Roles the public registration form may offer (drives the frontend)."""
+    return {"roles": list(allowed_signup_roles())}
 
 
 @router.post("/login", response_model=TokenResponse)

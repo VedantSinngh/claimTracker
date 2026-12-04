@@ -216,6 +216,15 @@ async def test_ingest_seeds_exclusions_from_the_handbook(
     for expected in ("obesity", "cosmetic surgery", "hiv/aids", "infertility"):
         assert expected in terms.lower(), f"{expected!r} not seeded"
 
+    # KNOWN_ISSUES #1: the ToC entry used to make Sections 1–3 (covered
+    # benefits) get seeded as exclusions, auto-rejecting hospitalisation.
+    assert len(rows) == 15
+    for covered in ("hospitalisation", "room rent", "surgeon fees", "contact information"):
+        assert covered not in terms.lower(), f"covered benefit {covered!r} seeded as exclusion"
+    # The persisted chunks back the index rebuild on ephemeral disks.
+    handbook = (await db_session.execute(select(HandbookVersion))).scalars().one()
+    assert handbook.chunks and len(handbook.chunks) == handbook.chunk_count
+
     assert all(r.is_active for r in rows)
     assert all(r.created_by == admin.id for r in rows)
 
