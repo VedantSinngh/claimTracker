@@ -11,8 +11,9 @@ extraction → a deterministic validator chain → RAG, PII masking, audit logs,
 SQL analytics, CI and Docker. This plan lists what to add, ranked by
 *interview value per hour of work*. Each item names the JD line it answers.
 
-> Already done on branch `feat/deploy-render-vercel`: Render + Vercel
-> deployability. See `DEPLOYMENT.md`.
+> Done: Render + Vercel deployability and all of P0 (`feat/deploy-render-vercel`,
+> PR #3); P1 #5 monitoring and #6 eval harness (`feat/model-monitoring`). See
+> `DEPLOYMENT.md` and `MONITORING_AND_EVAL.md`.
 
 ---
 
@@ -30,7 +31,7 @@ See KNOWN_ISSUES.md for what was wrong and how it was fixed.
 
 ## P1: highest JD alignment
 
-### 5. Model monitoring and drift dashboard
+### 5. Model monitoring and drift dashboard ✅ done (`feat/model-monitoring`)
 *JD: "monitoring model performance and basic drift indicators"*
 
 - `GET /analytics/model-health` returns:
@@ -45,7 +46,7 @@ See KNOWN_ISSUES.md for what was wrong and how it was fixed.
 - A new frontend page with Recharts (already a dependency).
 - Computed with **pandas + NumPy**, which shows the stack the JD names.
 
-### 6. Per-stage latency and an offline evaluation harness
+### 6. Per-stage latency and an offline evaluation harness ✅ done (`feat/model-monitoring`)
 *JD: "functional testing of AI components", "optimisation for performance,
 scalability and latency"*
 

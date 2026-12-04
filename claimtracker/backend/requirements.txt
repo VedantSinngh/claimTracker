@@ -31,6 +31,8 @@ pydantic-settings==2.2.1
 #   * scipy >= 1.14 and scikit-learn >= 1.6 require NumPy >= 2, so they pull
 #     it back in transitively through sentence-transformers.
 numpy==1.26.4
+# Model-health monitoring (confidence drift, override rates) runs on pandas.
+pandas==2.2.2
 scipy==1.13.1
 scikit-learn==1.5.0
 

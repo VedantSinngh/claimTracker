@@ -78,6 +78,23 @@ could reach the API could make themselves admin.
 
 Tests: `tests/integration/test_signup_policy.py`.
 
+### 11. SQLite dev path: role ids stored as floats, so login crashed ✅
+
+Found while running the app locally on `feat/model-monitoring`. Migrations
+declared UUID columns as `postgresql.UUID(as_uuid=True)`, which SQLite
+creates as a column typed `UUID`. That type name has *numeric* affinity, so
+the all-digit role ids seeded by migration 0004 (`1111…`, `2222…`,
+`3333…`) were stored as floats (`1.11e+31`). Reading a role then raised
+`AttributeError: 'float' object has no attribute 'replace'`, which broke
+register and login on the documented `alembic upgrade head` SQLite path.
+Tests never saw it because they build tables with `create_all`, not the
+migrations.
+
+**Fix:** migrations 0001, 0002 and 0004 use `sa.Uuid()`. It renders native
+`UUID` on Postgres, so existing databases are unchanged, and `CHAR(32)` on
+SQLite. Verified with upgrade → downgrade → upgrade: role ids are now stored
+as text.
+
 ---
 
 ## RESOLVED during this close-out

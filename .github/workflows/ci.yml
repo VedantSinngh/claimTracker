@@ -86,7 +86,7 @@ jobs:
         run: pip install -r requirements.txt -r requirements-dev.txt
 
       - name: Lint with ruff
-        run: ruff check app/ tests/
+        run: ruff check app/ tests/ eval/
 
       - name: Generate sample PDFs
         # The committed PDFs are regenerated so the pipeline tests fail loudly
@@ -106,6 +106,12 @@ jobs:
 
       - name: Run pytest
         run: pytest -v
+
+      - name: Offline eval (golden set, stub LLM)
+        # Decision accuracy over eval/cases.py with scripted LLM outputs, plus
+        # retrieval hit@k on the real handbook with the real embedder. The
+        # gate is 100%: in stub mode every miss is a bug outside the LLM.
+        run: python -m eval.run --llm stub --min-accuracy 1.0
 
       - name: Enforce coverage gate (services + validators ≥ 80%)
         run: |

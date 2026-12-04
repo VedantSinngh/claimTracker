@@ -58,7 +58,9 @@ Insurers receive thousands of medical bills that human consultants manually cros
 | **PII Masking** | Names, phone numbers, IDs masked before LLM call |
 | **Analytics Dashboard** | 5 SQL queries: monthly rates, RANK() window, CTE processing time, JOIN claims-per-user |
 | **n8n Automation** | Email + Slack notifications + Google Sheets logging on claim decided |
-| **Audit Trail** | Every AI call logged: model, prompt version, retrieved chunks, confidence |
+| **Audit Trail** | Every AI call logged: model, prompt version, retrieved chunks, confidence, per-stage latency |
+| **Model Monitoring** | Confidence & outcome-mix drift (PSI), reviewer override rate, p50/p95 latency per stage, prompt-version comparison — `/monitoring` |
+| **Offline Eval** | 16-case golden set + retrieval hit@k/MRR, scikit-learn metrics, gated in CI — `python -m eval.run` |
 
 ---
 
@@ -153,7 +155,8 @@ claimtracker/
 | RAG decision + cited executive summary | ✅ |
 | Reviewer flow + audit logs | ✅ |
 | Frontend pages (claims, reviews, admin) | ✅ |
-| Analytics SQL + `/analytics` API | ✅ (dashboard page: planned) |
+| Analytics SQL + `/analytics` API | ✅ (summary dashboard page: planned) |
+| Model monitoring (`/analytics/model-health`, `/monitoring` page) + offline eval harness | ✅ |
 | CI (lint, tests, real-Postgres migrations), Render + Vercel deploy | ✅ |
 | n8n workflow JSON (`automation/`) | 🔜 webhook is fired; workflow file not committed yet |
 
@@ -179,6 +182,7 @@ Roadmap: [`docs/CHANGE_PLAN.md`](docs/CHANGE_PLAN.md).
 - [`docs/RESPONSIBLE_AI.md`](docs/RESPONSIBLE_AI.md) — PII masking, audit, explainability
 - [`docs/INTERVIEW_NOTES.md`](docs/INTERVIEW_NOTES.md) — Tech choices, trade-offs, scaling plan
 - [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) — Render + Vercel deployment guide
+- [`docs/MONITORING_AND_EVAL.md`](docs/MONITORING_AND_EVAL.md) — drift monitoring and the eval harness, with current numbers
 - [`docs/CHANGE_PLAN.md`](docs/CHANGE_PLAN.md) — prioritised roadmap of next changes
 
 ---

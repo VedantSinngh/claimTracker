@@ -384,6 +384,11 @@ async def test_pipeline_runs_through_to_a_decision(
     assert audits[0].payload["outcome"] == "ACCEPTED"
     assert audits[0].payload["model_name"] == "fake-llama-3"
     assert len(audits[0].payload["validator_results"]) == 5
+    # Per-stage latency feeds the model-health p50/p95 report.
+    timings = audits[0].payload["stage_timings_ms"]
+    for stage in ("ocr", "llm_extraction", "exclusion_check", "rag_retrieval", "rag_policy_check", "total"):
+        assert stage in timings and timings[stage] >= 0, stage
+    assert timings["total"] >= timings["llm_extraction"]
 
     # ── n8n webhook fired once with the outcome ─────────────────
     assert len(webhook_calls) == 1

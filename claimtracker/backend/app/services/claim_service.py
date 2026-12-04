@@ -26,6 +26,8 @@ from decimal import Decimal
 from typing import Callable, Optional, Tuple
 from uuid import UUID
 
+import time
+
 import httpx
 from fastapi import UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -147,8 +149,12 @@ class ClaimService:
                     logger.info("pipeline_started", claim_id=str(claim_id))
 
                     # ── 2. OCR ────────────────────────────────────
+                    pipeline_started = time.perf_counter()
+                    stage_ms: dict = {}
                     ocr_svc = OCRService()
+                    started = time.perf_counter()
                     raw_text = ocr_svc.extract_text(doc_file_path, doc_mime_type)
+                    stage_ms["ocr"] = round((time.perf_counter() - started) * 1000, 1)
 
                     # Save raw OCR text to the document record
                     claim_obj = await bg_repo.get_with_details(claim_id)
@@ -161,9 +167,11 @@ class ClaimService:
                     # ── 3. LLM Extraction ─────────────────────────
                     llm_client = GroqClient()
                     extraction_svc = ExtractionService(llm_client)
+                    started = time.perf_counter()
                     extraction = await extraction_svc.extract(
                         raw_text, patient_name_hint=patient_name
                     )
+                    stage_ms["llm_extraction"] = round((time.perf_counter() - started) * 1000, 1)
 
                     # Persist extracted fields
                     extracted = ExtractedFields(
@@ -219,6 +227,8 @@ class ClaimService:
                     rag_svc = RAGService(bg_session)
                     decision_svc = DecisionService(llm_client, rag_svc)
                     decision_result = await decision_svc.evaluate(ctx)
+                    stage_ms.update(decision_result.timings_ms)
+                    stage_ms["total"] = round((time.perf_counter() - pipeline_started) * 1000, 1)
 
                     # ── 6. Persist decision ───────────────────────
                     decision = Decision(
@@ -255,6 +265,8 @@ class ClaimService:
                             "model_name": decision_result.model_name,
                             "prompt_version": decision_result.prompt_version,
                             "cited_clauses": decision_result.cited_clauses,
+                            # Read by ModelHealthService for p50/p95 per stage.
+                            "stage_timings_ms": stage_ms,
                             "validator_results": [
                                 {
                                     "name": r.validator_name,

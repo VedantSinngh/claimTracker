@@ -21,7 +21,9 @@ The final decision is:
 """
 from __future__ import annotations
 
-from typing import List, Optional
+import time
+
+from typing import Dict, List, Optional
 
 from app.core.logging import get_logger
 from app.llm.base import LLMClient
@@ -50,6 +52,10 @@ _OUTCOME_TO_STATUS = {
 }
 
 
+def _elapsed_ms(started: float) -> float:
+    return round((time.perf_counter() - started) * 1000, 1)
+
+
 class DecisionResult:
     """Aggregate result from the full validator chain."""
 
@@ -60,8 +66,11 @@ class DecisionResult:
         confidence: Optional[float] = None,
         cited_clauses: Optional[list] = None,
         executive_summary: Optional[str] = None,
+        timings_ms: Optional[Dict[str, float]] = None,
     ) -> None:
         self.status = status
+        #: Wall time per validator (plus rag_retrieval), for latency monitoring.
+        self.timings_ms: Dict[str, float] = timings_ms or {}
         self.results = results
         self.confidence = confidence
         self.cited_clauses = cited_clauses
@@ -111,11 +120,14 @@ class DecisionService:
         ]
 
         results: List[ValidationResult] = []
+        timings: Dict[str, float] = {}
 
         # ── Run deterministic validators (1–4) ───────────────────
         for validator in chain:
             logger.info("validator_running", name=validator.name)
+            started = time.perf_counter()
             result = await validator.validate(ctx)
+            timings[validator.name] = _elapsed_ms(started)
             results.append(result)
             logger.info(
                 "validator_complete",
@@ -129,6 +141,7 @@ class DecisionService:
                 return DecisionResult(
                     status=_OUTCOME_TO_STATUS[result.outcome],
                     results=results,
+                    timings_ms=timings,
                 )
 
         # ── Step 5: RAG Policy Check (LLM) ───────────────────────
@@ -136,11 +149,15 @@ class DecisionService:
         try:
             # Retrieve handbook clauses
             query = self._build_rag_query(ctx)
+            started = time.perf_counter()
             ctx.retrieved_clauses = await self._rag.retrieve_formatted(query)
+            timings["rag_retrieval"] = _elapsed_ms(started)
 
             rag_validator = RAGPolicyCheckValidator(self._llm)
             logger.info("validator_running", name=rag_validator.name)
+            started = time.perf_counter()
             rag_result = await rag_validator.validate(ctx)
+            timings[rag_validator.name] = _elapsed_ms(started)
             results.append(rag_result)
             logger.info(
                 "validator_complete",
@@ -162,6 +179,7 @@ class DecisionService:
                 confidence=confidence,
                 cited_clauses=cited_clauses,
                 executive_summary=executive_summary,
+                timings_ms=timings,
             )
         except Exception as exc:
             logger.error("rag_policy_check_failed", error=str(exc))
@@ -177,6 +195,7 @@ class DecisionService:
                 status="NEEDS_REVIEW",
                 results=results,
                 executive_summary=self._build_default_summary(ctx, results),
+                timings_ms=timings,
             )
 
     @staticmethod

@@ -36,7 +36,7 @@ def upgrade() -> None:
     # ── users ──────────────────────────────────────────────────────
     op.create_table(
         "users",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
+        sa.Column("id", sa.Uuid(), primary_key=True),
         sa.Column("email", sa.String(255), nullable=False),
         sa.Column("hashed_password", sa.String(255), nullable=False),
         sa.Column("full_name", sa.String(255), nullable=False),
@@ -51,8 +51,8 @@ def upgrade() -> None:
     # ── claims ─────────────────────────────────────────────────────
     op.create_table(
         "claims",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column("user_id", sa.Uuid(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
         sa.Column("patient_name", sa.String(255), nullable=False),
         sa.Column("claim_item", sa.String(255), nullable=False),
         sa.Column("reason", sa.String(255), nullable=False),
@@ -72,8 +72,8 @@ def upgrade() -> None:
     # ── claim_documents ────────────────────────────────────────────
     op.create_table(
         "claim_documents",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("claim_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("claims.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column("claim_id", sa.Uuid(), sa.ForeignKey("claims.id", ondelete="CASCADE"), nullable=False),
         sa.Column("file_name", sa.String(255), nullable=False),
         sa.Column("file_path", sa.Text(), nullable=False),
         sa.Column("mime_type", sa.String(100), nullable=False),
@@ -84,8 +84,8 @@ def upgrade() -> None:
     # ── extracted_fields ───────────────────────────────────────────
     op.create_table(
         "extracted_fields",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("claim_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("claims.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column("claim_id", sa.Uuid(), sa.ForeignKey("claims.id", ondelete="CASCADE"), nullable=False),
         sa.Column("patient_name_extracted", sa.String(255), nullable=True),
         sa.Column("diagnosis", sa.String(255), nullable=True),
         sa.Column("facility_extracted", sa.String(255), nullable=True),
@@ -101,8 +101,8 @@ def upgrade() -> None:
     # ── decisions ──────────────────────────────────────────────────
     op.create_table(
         "decisions",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("claim_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("claims.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column("claim_id", sa.Uuid(), sa.ForeignKey("claims.id", ondelete="CASCADE"), nullable=False),
         sa.Column("outcome", sa.Enum("ACCEPTED", "REJECTED", "NEEDS_REVIEW", name="decision_outcome_enum"), nullable=False),
         sa.Column("reason", sa.Text(), nullable=True),
         sa.Column("cited_clauses", JSONColumn, nullable=True),
@@ -116,11 +116,11 @@ def upgrade() -> None:
     # ── exclusions ─────────────────────────────────────────────────
     op.create_table(
         "exclusions",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
+        sa.Column("id", sa.Uuid(), primary_key=True),
         sa.Column("term", sa.String(255), nullable=False),
         sa.Column("description", sa.Text(), nullable=True),
         sa.Column("is_active", sa.Boolean(), nullable=False, server_default="true"),
-        sa.Column("created_by", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
+        sa.Column("created_by", sa.Uuid(), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.UniqueConstraint("term", name="uq_exclusions_term"),
     )
@@ -129,22 +129,22 @@ def upgrade() -> None:
     # ── handbook_versions ──────────────────────────────────────────
     op.create_table(
         "handbook_versions",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
+        sa.Column("id", sa.Uuid(), primary_key=True),
         sa.Column("version_tag", sa.String(100), nullable=False),
         sa.Column("file_path", sa.String(500), nullable=False),
         sa.Column("chunk_count", sa.Integer(), nullable=True),
         sa.Column("faiss_index_path", sa.String(500), nullable=True),
         sa.Column("is_active", sa.Boolean(), nullable=False, server_default="false"),
-        sa.Column("uploaded_by", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
+        sa.Column("uploaded_by", sa.Uuid(), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
         sa.Column("uploaded_at", sa.DateTime(timezone=True), nullable=False),
     )
 
     # ── audit_logs ─────────────────────────────────────────────────
     op.create_table(
         "audit_logs",
-        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column("claim_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("claims.id", ondelete="SET NULL"), nullable=True),
-        sa.Column("user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column("claim_id", sa.Uuid(), sa.ForeignKey("claims.id", ondelete="SET NULL"), nullable=True),
+        sa.Column("user_id", sa.Uuid(), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
         sa.Column("action", sa.String(100), nullable=False),
         sa.Column("payload", JSONColumn, nullable=True),
         sa.Column("ip_address", sa.String(50), nullable=True),
