@@ -52,7 +52,7 @@ Below 20 observations in either window, the level is reported as
 ## Offline: the eval harness
 
 ```bash
-cd claimtracker/backend
+cd backend
 python -m eval.run                      # stub LLM: deterministic, used in CI
 python -m eval.run --llm groq           # real model, needs GROQ_API_KEY
 python -m eval.run --min-accuracy 0.9   # exits 1 below the gate

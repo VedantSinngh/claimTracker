@@ -59,7 +59,7 @@ The frontend runs on either platform.
 **Frontend on Vercel:**
 
 1. Vercel → **Add New → Project** → import the repo.
-2. Set **Root Directory** to `claimtracker/frontend`. Vercel detects
+2. Set **Root Directory** to `frontend`. Vercel detects
    Next.js, and `vercel.json` pins the install and build commands.
 3. Add the environment variable
    `NEXT_PUBLIC_API_URL = https://claimtracker-api.onrender.com` for
@@ -76,9 +76,9 @@ The frontend runs on either platform.
 1. Sign in with the `BOOTSTRAP_ADMIN_*` account. Public **Register** only
    creates *user* accounts in production (`ALLOW_PRIVILEGED_SIGNUP=false`),
    so nobody can make themselves admin.
-2. **Admin → Handbook** → upload `claimtracker/samples/policy_handbook.pdf`.
+2. **Admin → Handbook** → upload `samples/policy_handbook.pdf`.
    This builds the FAISS index and seeds the 15 General Exclusions.
-3. Register a *user* and submit the bills in `claimtracker/samples/`
+3. Register a *user* and submit the bills in `samples/`
    (`bill_accepted.pdf`, `bill_excluded.pdf`, `bill_amount_exceeded.pdf`,
    `bill_mismatch.pdf`).
 4. Sign in with the `BOOTSTRAP_REVIEWER_*` account to work the NEEDS_REVIEW

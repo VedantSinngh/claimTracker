@@ -115,6 +115,9 @@ that prefix. (Hoisting is the tidier long-term layout — the README's
 `git clone … claimtracker && cd claimtracker` assumes the repo root *is* the
 project root — but it rewrites all 94 tracked paths, so it was left alone.)
 
+**Update:** the project has since been hoisted to the repository root, so
+the prefix is gone and GitHub now shows the README on the repo's front page.
+
 ### 4. `JSONB` columns broke every SQLite code path
 
 Models and migration 0001 used `postgresql.JSONB` directly. SQLite's type

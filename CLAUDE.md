@@ -4,8 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository layout note
 
-The git root is one level **above** this directory (`D:\Vedant\claimTracker`); the project lives in
-`claimtracker/`. Run `git` from either, but build/test commands from `claimtracker/backend`.
+This directory is the git root. Build/test commands run from `backend/` and `frontend/`.
 
 `backend/` (FastAPI) and `frontend/` (Next.js) are both implemented. `automation/` (n8n workflow
 JSON) is referenced by `docker-compose.yml` but not committed yet. Deployment is Render (API +
@@ -35,7 +34,7 @@ ruff check app/ tests/                    # the lint CI runs
 `ruff` is not in `requirements.txt` (CI installs it separately) and there is no `pyproject.toml`
 or `ruff.toml`, so it runs on defaults — `pip install ruff` before linting locally.
 
-Docker (from `claimtracker/`): `docker compose up --build`. The backend service runs
+Docker (from the repo root): `docker compose up --build`. The backend service runs
 `alembic upgrade head` before uvicorn, so no manual migration step is needed there.
 
 ### Environment

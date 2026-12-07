@@ -1,7 +1,36 @@
 # ClaimTracker
 
+[![CI](https://github.com/VedantSinngh/claimTracker/actions/workflows/ci.yml/badge.svg)](https://github.com/VedantSinngh/claimTracker/actions/workflows/ci.yml)
+
 > **AI-powered health insurance claims processing platform**  
 > Automates the 15–20 day manual claims review cycle down to seconds using OCR, RAG, and LLM reasoning.
+
+---
+
+## Highlights
+
+- **Deterministic before probabilistic.** Four rule-based validators run
+  before the LLM, so an excluded condition is rejected by code, not by a model
+  that once hallucinated approvals. A confidence threshold sends uncertain
+  claims to a human.
+- **Measured, not just built.** An offline eval harness (16-case golden set,
+  scikit-learn metrics, retrieval hit@k) is gated in CI, and per-stage latency
+  is recorded on every run.
+  [Details](docs/MONITORING_AND_EVAL.md)
+- **Monitored in production.** Confidence and outcome-mix drift (PSI) and the
+  reviewer override rate, with alerts, on a Model health page for reviewers.
+- **Classical ML alongside the LLM.** An IsolationForest flags unusual billing
+  patterns with plain-English reasons. It is reviewer-only and advisory: it
+  never changes a decision. [Model card](docs/MODEL_CARD_ANOMALY.md)
+- **Responsible AI by design.** PII is masked before every LLM call; prompts
+  are versioned; every decision is audited with model, prompt, cited clauses
+  and confidence. [Details](docs/RESPONSIBLE_AI.md)
+
+| Model health: alerts and drift | Confidence distribution vs baseline |
+|---|---|
+| ![Model health page: drift alerts, decision volume, reviewer agreement and pipeline errors](docs/images/model-health-overview.jpg) | ![Histogram of LLM confidence, current week shifted below the review threshold compared with the baseline](docs/images/model-health-confidence.jpg) |
+
+<sub>Screenshots from a local run on seeded demo data with a deliberate drift in the last week.</sub>
 
 ---
 
@@ -83,9 +112,9 @@ Insurers receive thousands of medical bills that human consultants manually cros
 ## Quick Start (Docker)
 
 ```bash
-# 1. Clone and configure (the project lives one level down)
+# 1. Clone and configure
 git clone https://github.com/VedantSinngh/claimTracker.git
-cd claimTracker/claimtracker
+cd claimTracker
 cp .env.example .env
 # Edit .env — set SECRET_KEY and GROQ_API_KEY
 
@@ -126,7 +155,13 @@ npm run dev
 
 ```bash
 cd backend
-pytest -v --cov=app
+pytest -v                                   # unit + integration (SQLite; Postgres tests need Docker)
+ruff check app/ tests/ eval/                # lint
+python -m eval.run                          # offline eval: golden set + retrieval hit@k
+python -m app.ml.train_anomaly              # retrain + evaluate the anomaly model
+
+cd ../frontend
+npm run lint && npx tsc --noEmit && npm test
 ```
 
 ---
@@ -134,12 +169,21 @@ pytest -v --cov=app
 ## Project Structure
 
 ```
-claimtracker/
-├── backend/          # FastAPI + AI pipeline
-├── frontend/         # Next.js App Router
+claimTracker/
+├── backend/
+│   ├── app/          # FastAPI: api → services → repositories → models
+│   │   ├── validators/   # deterministic chain + RAG policy check
+│   │   ├── embeddings/   # fastembed / sentence-transformers backends
+│   │   ├── llm/          # LLM client strategy (Groq)
+│   │   └── ml/           # IsolationForest anomaly model + artefact
+│   ├── alembic/      # migrations 0001–0006
+│   ├── eval/         # offline eval harness + golden set
+│   └── tests/        # unit + integration
+├── frontend/         # Next.js App Router (claims, review queue, admin, model health)
 ├── db/               # analytics.sql
-├── docs/             # Architecture, ER diagram, interview notes
-├── samples/          # Test PDFs for all 4 claim scenarios
+├── docs/             # architecture, deployment, model card, monitoring, plan
+├── samples/          # sample bills + policy handbook (PDF)
+├── render.yaml       # Render Blueprint (API + Postgres + web)
 └── docker-compose.yml
 ```
 

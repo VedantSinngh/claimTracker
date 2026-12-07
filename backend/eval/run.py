@@ -56,7 +56,7 @@ from app.validators.base import ClaimContext  # noqa: E402
 from eval.cases import CASES, RETRIEVAL_PROBES, EvalCase  # noqa: E402
 
 LABELS = ["ACCEPTED", "REJECTED", "NEEDS_REVIEW"]
-ROOT = Path(__file__).resolve().parents[2]  # claimtracker/
+ROOT = Path(__file__).resolve().parents[2]  # repo root
 SAMPLES = ROOT / "samples"
 REPORTS = Path(__file__).resolve().parent / "reports"
 
