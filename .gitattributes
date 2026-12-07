@@ -1,0 +1,9 @@
+# Binary artefacts: never line-ending-convert or diff them.
+*.joblib binary
+*.pdf    binary
+*.png    binary
+*.jpg    binary
+
+# Parsed by tests and shell; keep LF on every OS.
+*.sql text eol=lf
+*.sh  text eol=lf

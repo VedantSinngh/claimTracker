@@ -1,0 +1,75 @@
+# ─── Web framework ────────────────────────────────────────────────
+fastapi==0.111.0
+uvicorn[standard]==0.29.0
+python-multipart==0.0.9
+
+# ─── Database ─────────────────────────────────────────────────────
+sqlalchemy==2.0.30
+alembic==1.13.1
+asyncpg==0.29.0
+aiosqlite==0.20.0          # local dev SQLite
+psycopg2-binary==2.9.9
+
+# ─── Auth / Security ──────────────────────────────────────────────
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+# passlib 1.7.4 reads `bcrypt.__about__.__version__`, which bcrypt removed in
+# 4.1, and its backend probe breaks outright on bcrypt 5.x. The extra does not
+# constrain the version, so pin it here or password hashing fails at runtime.
+bcrypt==4.0.1
+
+# ─── Settings ─────────────────────────────────────────────────────
+pydantic==2.7.1
+pydantic-settings==2.2.1
+
+# ─── Numerics ─────────────────────────────────────────────────────
+# These three were previously unpinned, so a fresh install picked up
+# NumPy 2.x and broke the AI stack. All of them must stay on the 1.x ABI:
+#   * faiss-cpu 1.8.0 and torch 2.3.0 are compiled against NumPy 1.x — with
+#     NumPy >= 2 installed, `import faiss` dies at `from . import _swigfaiss`
+#     with "numpy.core.multiarray failed to import".
+#   * scipy >= 1.14 and scikit-learn >= 1.6 require NumPy >= 2, so they pull
+#     it back in transitively through sentence-transformers.
+numpy==1.26.4
+# Model-health monitoring (confidence drift, override rates) runs on pandas.
+pandas==2.2.2
+scipy==1.13.1
+scikit-learn==1.5.0
+# The anomaly model (app/ml/artifacts/*.joblib) must be loaded with the same
+# joblib + scikit-learn versions it was saved with: retrain after bumping.
+joblib==1.6.0
+
+# ─── AI / LLM ─────────────────────────────────────────────────────
+groq==0.9.0
+faiss-cpu==1.8.0
+# Embeddings: fastembed runs all-MiniLM-L6-v2 through ONNX Runtime — same
+# model and vectors as sentence-transformers, without PyTorch. That takes the
+# image from ~2.5 GB to well under 1 GB and the resident memory from ~600 MB
+# to ~150 MB, which is what lets the API fit a 512 MB Render/free-tier box.
+# The PyTorch backend is still available: see requirements-ml.txt and
+# EMBEDDING_BACKEND=sentence-transformers.
+fastembed==0.3.6
+onnxruntime==1.18.1
+tokenizers==0.19.1
+huggingface-hub==0.23.4
+
+# ─── OCR ──────────────────────────────────────────────────────────
+pytesseract==0.3.10
+pdf2image==1.17.0
+pdfplumber==0.11.0
+Pillow==10.3.0
+
+# ─── Fuzzy matching ───────────────────────────────────────────────
+rapidfuzz==3.9.3
+
+# ─── HTTP client (for n8n webhook) ────────────────────────────────
+httpx==0.27.0
+
+# ─── Logging ──────────────────────────────────────────────────────
+structlog==24.2.0
+
+# ─── Testing ──────────────────────────────────────────────────────
+pytest==8.2.0
+pytest-asyncio==0.23.7
+pytest-cov==5.0.0
+httpx==0.27.0              # AsyncClient for integration tests

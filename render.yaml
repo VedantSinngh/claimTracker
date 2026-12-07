@@ -11,7 +11,7 @@
 #   * NEXT_PUBLIC_API_URL  (claimtracker-web)  — the API's public URL,
 #                                                 e.g. https://claimtracker-api.onrender.com
 # Using Vercel for the frontend instead? Skip/delete `claimtracker-web` and
-# see claimtracker/docs/DEPLOYMENT.md.
+# see docs/DEPLOYMENT.md.
 
 databases:
   - name: claimtracker-db
@@ -25,7 +25,7 @@ services:
     name: claimtracker-api
     runtime: docker
     plan: free
-    rootDir: claimtracker/backend
+    rootDir: backend
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /health
@@ -69,7 +69,7 @@ services:
     name: claimtracker-web
     runtime: node
     plan: free
-    rootDir: claimtracker/frontend
+    rootDir: frontend
     buildCommand: npm ci && npm run build
     startCommand: npm run start -- -p $PORT
     envVars:
